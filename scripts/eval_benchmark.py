@@ -920,6 +920,8 @@ def evaluate_model(
 
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+    if torch.cuda.is_available() and torch.cuda.get_device_properties(0).major < 8:
+        max_new_tokens = min(max_new_tokens, 512)
     tokenizer = AutoTokenizer.from_pretrained(model_source, trust_remote_code=True)
 
     attn_impl = "sdpa"

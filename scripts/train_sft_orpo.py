@@ -193,6 +193,7 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
     props = torch.cuda.get_device_properties(0)
     vram_gib = props.total_memory / (1024**3)
     gpu_name = props.name
+    cc_major = props.major
 
     if vram_gib >= 70.0:
         profile = {
@@ -212,7 +213,7 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
             "orpo_grad_accum": 8,
             "max_seq_len": 1600,
         }
-    else:
+    elif cc_major >= 8:
         profile = {
             "tier": "l4_24gb",
             "sft_micro_batch": 1,
@@ -221,9 +222,19 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
             "orpo_grad_accum": 8,
             "max_seq_len": 1408,
         }
+    else:
+        profile = {
+            "tier": "t4_16gb_sm75",
+            "sft_micro_batch": 1,
+            "sft_grad_accum": 16,
+            "orpo_micro_batch": 1,
+            "orpo_grad_accum": 8,
+            "max_seq_len": 1152,
+        }
     if requested_max_seq_len is not None:
         profile["max_seq_len"] = requested_max_seq_len
     profile["gpu_name"] = gpu_name
+    profile["compute_capability"] = f"{props.major}.{props.minor}"
     profile["vram_gib"] = round(vram_gib, 2)
     return profile
 
@@ -450,7 +461,7 @@ def main() -> None:
                         }
                     )
 
-                if (time.time() - t_sft_start) > sft_deadline_sec and sft_opt_step >= 40:
+                if (time.time() - t_sft_start) > sft_deadline_sec and sft_opt_step >= 25:
                     print(f"[SFT] Reached Stage-1 time budget ({sft_deadline_sec:.0f}s) at step {sft_opt_step}; transitioning to ORPO.")
                     break
 
@@ -567,7 +578,7 @@ def main() -> None:
                         }
                     )
 
-                if (time.time() - t_start) > total_deadline_sec and orpo_opt_step >= 30:
+                if (time.time() - t_start) > total_deadline_sec and orpo_opt_step >= 20:
                     print(f"[ORPO] Reached total training time budget ({total_deadline_sec:.0f}s) at step {orpo_opt_step}.")
                     break
 
