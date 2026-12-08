@@ -1,0 +1,33 @@
+# Python & tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.ruff_cache/
+
+# Weights, datasets, and temporary build outputs
+artifacts/
+exports/
+checkpoints/
+outputs/
+data_out/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.parquet
+*.jsonl
+.hf_cache/
+
+# Secrets & local env
+.env
+.env.*
+*.token
+hf_token*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.ipynb_checkpoints/
