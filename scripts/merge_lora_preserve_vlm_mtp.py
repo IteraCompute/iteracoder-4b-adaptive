@@ -93,6 +93,8 @@ def merge_checkpoint_shards(
     adapter_dir: Path,
     output_dir: Path,
     device: str = "auto",
+    base_model_id: str = BASE_MODEL_ID,
+    base_model_revision: str = BASE_MODEL_REVISION,
 ) -> dict[str, Any]:
     """Merge PEFT LoRA weights onto base safetensors shards, preserving VLM & MTP bit-for-bit."""
     if device == "auto":
@@ -225,8 +227,8 @@ def merge_checkpoint_shards(
 
     summary = {
         "merged_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "base_model_id": BASE_MODEL_ID,
-        "base_model_revision": BASE_MODEL_REVISION,
+        "base_model_id": base_model_id,
+        "base_model_revision": base_model_revision,
         "total_tensors": len(new_weight_map),
         "merged_language_linear_tensors": merged_count,
         "preserved_visual_tensors_bit_exact": visual_count,
@@ -255,16 +257,27 @@ def finalize_bf16_release_metadata(
     training_metrics_path: Path,
     eval_comparison_path: Path,
     card_template_path: Path,
+    model_repo_id: str = MERGED_MODEL_REPO_ID,
+    nvfp4_repo_id: str = NVFP4_MODEL_REPO_ID,
+    mxfp4_repo_id: str = MXFP4_MODEL_REPO_ID,
+    base_model_id: str | None = None,
+    base_model_revision: str | None = None,
 ) -> dict[str, Any]:
     """Bundle training-run.json, eval_comparison.json, rendered Model Card README.md, and SHA256SUMS."""
     merge_summary = json.loads((merged_dir / "merge_manifest.json").read_text(encoding="utf-8"))
     train_metrics = json.loads(training_metrics_path.read_text(encoding="utf-8"))
     eval_comp = json.loads(eval_comparison_path.read_text(encoding="utf-8"))
 
+    eff_base_id = base_model_id or merge_summary.get("base_model_id") or BASE_MODEL_ID
+    eff_base_rev = base_model_revision or merge_summary.get("base_model_revision") or BASE_MODEL_REVISION
+    model_short_name = model_repo_id.split("/")[-1]
+    nvfp4_badge_name = nvfp4_repo_id.split("/")[-1].replace("-", "--")
+    mxfp4_badge_name = mxfp4_repo_id.split("/")[-1].replace("-", "--")
+
     training_run = {
-        "model_id": MERGED_MODEL_REPO_ID,
-        "base_model_id": BASE_MODEL_ID,
-        "base_model_revision": BASE_MODEL_REVISION,
+        "model_id": model_repo_id,
+        "base_model_id": eff_base_id,
+        "base_model_revision": eff_base_rev,
         "dataset_repo_id": DATASET_REPO_ID,
         "merge_summary": merge_summary,
         "training_metrics": train_metrics,
@@ -285,12 +298,15 @@ def finalize_bf16_release_metadata(
         return f"{sign}{val:.1f}{suffix}"
 
     card_vars = {
-        "MERGED_MODEL_REPO_ID": MERGED_MODEL_REPO_ID,
-        "NVFP4_MODEL_REPO_ID": NVFP4_MODEL_REPO_ID,
-        "MXFP4_MODEL_REPO_ID": MXFP4_MODEL_REPO_ID,
+        "MODEL_NAME": model_short_name,
+        "NVFP4_BADGE_NAME": nvfp4_badge_name,
+        "MXFP4_BADGE_NAME": mxfp4_badge_name,
+        "MERGED_MODEL_REPO_ID": model_repo_id,
+        "NVFP4_MODEL_REPO_ID": nvfp4_repo_id,
+        "MXFP4_MODEL_REPO_ID": mxfp4_repo_id,
         "DATASET_REPO_ID": DATASET_REPO_ID,
-        "BASE_MODEL_ID": BASE_MODEL_ID,
-        "BASE_MODEL_REVISION": BASE_MODEL_REVISION,
+        "BASE_MODEL_ID": eff_base_id,
+        "BASE_MODEL_REVISION": eff_base_rev,
         "GITHUB_REPO_URL": GITHUB_REPO_URL,
         "TOTAL_GIB": f"{merge_summary['total_safetensors_gib']:.2f}",
         "TOTAL_TENSORS": str(merge_summary["total_tensors"]),
@@ -349,11 +365,18 @@ def main() -> None:
     p_merge.add_argument("--adapter-dir", type=Path, required=True)
     p_merge.add_argument("--output-dir", type=Path, required=True)
     p_merge.add_argument("--device", type=str, default="auto")
+    p_merge.add_argument("--base-model-id", type=str, default=BASE_MODEL_ID)
+    p_merge.add_argument("--base-model-revision", type=str, default=BASE_MODEL_REVISION)
 
     p_fin = sub.add_parser("finalize", help="Render BF16 Model Card, bundle metrics/eval JSONs, and write SHA256SUMS.")
     p_fin.add_argument("--merged-dir", type=Path, required=True)
     p_fin.add_argument("--training-metrics", type=Path, required=True)
     p_fin.add_argument("--eval-comparison", type=Path, required=True)
+    p_fin.add_argument("--model-repo-id", type=str, default=MERGED_MODEL_REPO_ID)
+    p_fin.add_argument("--nvfp4-repo-id", type=str, default=NVFP4_MODEL_REPO_ID)
+    p_fin.add_argument("--mxfp4-repo-id", type=str, default=MXFP4_MODEL_REPO_ID)
+    p_fin.add_argument("--base-model-id", type=str, default=None)
+    p_fin.add_argument("--base-model-revision", type=str, default=None)
     p_fin.add_argument(
         "--card-template",
         type=Path,
@@ -367,6 +390,8 @@ def main() -> None:
             adapter_dir=args.adapter_dir,
             output_dir=args.output_dir,
             device=args.device,
+            base_model_id=args.base_model_id,
+            base_model_revision=args.base_model_revision,
         )
         print(
             f"[merge] Merged {summary['merged_language_linear_tensors']} linear layers | "
@@ -380,6 +405,11 @@ def main() -> None:
             training_metrics_path=args.training_metrics,
             eval_comparison_path=args.eval_comparison,
             card_template_path=args.card_template,
+            model_repo_id=args.model_repo_id,
+            nvfp4_repo_id=args.nvfp4_repo_id,
+            mxfp4_repo_id=args.mxfp4_repo_id,
+            base_model_id=args.base_model_id,
+            base_model_revision=args.base_model_revision,
         )
         print(f"[finalize] Wrote training-run.json, eval_comparison.json, README.md, and SHA256SUMS in {args.merged_dir}")
 

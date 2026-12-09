@@ -289,6 +289,9 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="Two-stage LoRA SFT + ORPO trainer for IteraCoder-4B-Adaptive.")
     parser.add_argument("--base-model", type=str, default=BASE_MODEL_ID)
+    parser.add_argument("--base-model-id", type=str, default=BASE_MODEL_ID)
+    parser.add_argument("--base-model-revision", type=str, default=BASE_MODEL_REVISION)
+    parser.add_argument("--model-repo-id", type=str, default=MERGED_MODEL_REPO_ID)
     parser.add_argument("--dataset-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--lora-r", type=int, default=32)
@@ -623,9 +626,9 @@ def main() -> None:
 
     metrics = {
         "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "model_repo_id": MERGED_MODEL_REPO_ID,
-        "base_model_id": BASE_MODEL_ID,
-        "base_model_revision": BASE_MODEL_REVISION,
+        "model_repo_id": args.model_repo_id,
+        "base_model_id": args.base_model_id,
+        "base_model_revision": args.base_model_revision,
         "dataset_repo_id": DATASET_REPO_ID,
         "hardware": {
             **hw,

@@ -24,12 +24,12 @@ tags:
   - iteracompute
 ---
 
-# IteraCoder-4B-Adaptive
+# {{MODEL_NAME}}
 
-**Adaptive-reasoning SWE, coding, and structured tool-use fine-tune of [`{{BASE_MODEL_ID}}`](https://huggingface.co/{{BASE_MODEL_ID}}) (`Apache-2.0`) by [IteraCompute](https://iteracompute.com/) — cutting `<think>` token overhead by {{THINK_TOK_REDUCTION_PCT}}% while preserving 100% of the native 27-block Vision Encoder and Multi-Token Prediction (`mtp.*`) speculative decoding head.**
+**Adaptive-reasoning SWE, coding, and structured tool-use fine-tune of [`{{BASE_MODEL_ID}}`](https://huggingface.co/{{BASE_MODEL_ID}}) (`Apache-2.0`) by [IteraCompute](https://iteracompute.com/) — cutting `<think>` token overhead by {{THINK_TOK_REDUCTION_PCT}}% while preserving 100% of the native Vision Encoder and Multi-Token Prediction (`mtp.*`) speculative decoding head.**
 
-[![NVFP4 4-bit](https://img.shields.io/badge/NVFP4_W4A16-IteraCoder--4B--Adaptive--NVFP4-087DFF?style=flat-square)](https://huggingface.co/{{NVFP4_MODEL_REPO_ID}})
-[![OCP MXFP4 4-bit](https://img.shields.io/badge/OCP_MXFP4-IteraCoder--4B--Adaptive--MXFP4-0055FF?style=flat-square)](https://huggingface.co/{{MXFP4_MODEL_REPO_ID}})
+[![NVFP4 4-bit](https://img.shields.io/badge/NVFP4_W4A16-{{NVFP4_BADGE_NAME}}-087DFF?style=flat-square)](https://huggingface.co/{{NVFP4_MODEL_REPO_ID}})
+[![OCP MXFP4 4-bit](https://img.shields.io/badge/OCP_MXFP4-{{MXFP4_BADGE_NAME}}-0055FF?style=flat-square)](https://huggingface.co/{{MXFP4_MODEL_REPO_ID}})
 [![Training Dataset](https://img.shields.io/badge/HF_Dataset-SFT_%2B_ORPO-087DFF?style=flat-square)](https://huggingface.co/datasets/{{DATASET_REPO_ID}})
 [![GitHub Repo](https://img.shields.io/badge/GitHub-Training_%26_Eval_Code-090D16?style=flat-square)]({{GITHUB_REPO_URL}})
 
@@ -37,8 +37,8 @@ tags:
 
 ## Key Highlights
 
-1. **Adaptive `<think>` Discipline (Zero Harness Tax on Fast Actions)**: Under `Qwen3.5`'s default `enable_thinking=True` chat template, `IteraCoder-4B-Adaptive` closes `</think>` immediately on straightforward single-step tool invocations (`-{{FAST_THINK_REDUCTION_PCT}}%` `<think>` tokens on `fast`-tier tasks) while engaging structured, surgical reasoning on multi-constraint SWE bug fixes and algorithmic problems.
-2. **100% Bit-Exact Multimodal Vision & MTP Speculative Decoding Preservation**: Unlike standard `transformers` `merge_and_unload().save_pretrained()` exports (which silently strip uninstantiated `mtp.*` speculative decoding weights), `IteraCoder-4B-Adaptive` attaches LoRA (`r={{LORA_R}}, alpha={{LORA_ALPHA}}`) exclusively to the `{{MERGED_LINEAR_TENSORS}}` language-backbone projections and merges deltas directly over raw `safetensors` shards — preserving all **`{{VISUAL_TENSORS}}` `model.visual.*`** tensors and all **`{{MTP_TENSORS}}` `mtp.*`** tensors bit-for-bit (`{{TOTAL_TENSORS}}` total tensors, `{{TOTAL_GIB}} GiB`).
+1. **Adaptive `<think>` Discipline (Zero Harness Tax on Fast Actions)**: Under `Qwen3.5`'s default `enable_thinking=True` chat template, `{{MODEL_NAME}}` closes `</think>` immediately on straightforward single-step tool invocations (`-{{FAST_THINK_REDUCTION_PCT}}%` `<think>` tokens on `fast`-tier tasks) while engaging structured, surgical reasoning on multi-constraint SWE bug fixes and algorithmic problems.
+2. **100% Bit-Exact Multimodal Vision & MTP Speculative Decoding Preservation**: Unlike standard `transformers` `merge_and_unload().save_pretrained()` exports (which silently strip uninstantiated `mtp.*` speculative decoding weights), `{{MODEL_NAME}}` attaches LoRA (`r={{LORA_R}}, alpha={{LORA_ALPHA}}`) exclusively to the `{{MERGED_LINEAR_TENSORS}}` language-backbone projections and merges deltas directly over raw `safetensors` shards — preserving all **`{{VISUAL_TENSORS}}` `model.visual.*`** tensors and all **`{{MTP_TENSORS}}` `mtp.*`** tensors bit-for-bit (`{{TOTAL_TENSORS}}` total tensors, `{{TOTAL_GIB}} GiB`).
 3. **Two-Stage `LoRA SFT + Monolithic ORPO` Post-Training**: Trained on [`{{DATASET_REPO_ID}}`](https://huggingface.co/datasets/{{DATASET_REPO_ID}}) (`{{SFT_EXAMPLES}}` SFT windows + `{{ORPO_PAIRS}}` contrastive length-efficiency ORPO pairs) from pinned commit `{{BASE_MODEL_REVISION}}` of `{{BASE_MODEL_ID}}`.
 4. **Complete Release Family**: Available in full **BF16** (`{{MERGED_MODEL_REPO_ID}}`), NVIDIA Blackwell **NVFP4** ([`{{NVFP4_MODEL_REPO_ID}}`](https://huggingface.co/{{NVFP4_MODEL_REPO_ID}})), and cross-vendor **OCP MXFP4** ([`{{MXFP4_MODEL_REPO_ID}}`](https://huggingface.co/{{MXFP4_MODEL_REPO_ID}})), all verified with `SHA256SUMS`.
 
