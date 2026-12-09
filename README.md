@@ -4,13 +4,14 @@
 
 **Open-source two-stage `LoRA SFT + Monolithic ORPO` post-training, surgical Vision & MTP-preserving `safetensors` merger, 36-task deterministic evaluator, and 1-click Colab GPU pipeline by [IteraCompute](https://iteracompute.com/).**
 
-[![BF16 Model](https://img.shields.io/badge/HF_Model-IteraCoder--4B--Adaptive-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive)
-[![NVFP4 4-bit](https://img.shields.io/badge/NVFP4_W4A16-IteraCoder--4B--Adaptive--NVFP4-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4)
-[![OCP MXFP4 4-bit](https://img.shields.io/badge/OCP_MXFP4-IteraCoder--4B--Adaptive--MXFP4-0055FF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)
-[![Training Dataset](https://img.shields.io/badge/HF_Dataset-IteraCoder--Adaptive--Agent--SFT--ORPO-087DFF?style=flat-square)](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)
+[![HF Collection](https://img.shields.io/badge/HF_Collection-IteraCoder--4B--Adaptive_Family-087DFF?style=flat-square)](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb)
+[![BF16 Model](https://img.shields.io/badge/BF16_8.68_GiB-IteraCoder--4B--Adaptive-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive)
+[![NVFP4 4-bit](https://img.shields.io/badge/NVFP4_3.91_GiB_|_20.46_dB-IteraCoder--4B--Adaptive--NVFP4-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4)
+[![OCP MXFP4 4-bit](https://img.shields.io/badge/MXFP4_3.80_GiB_|_18.97_dB-IteraCoder--4B--Adaptive--MXFP4-0055FF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)
+[![Training Dataset](https://img.shields.io/badge/HF_Dataset-1199_SFT_%2B_505_ORPO-087DFF?style=flat-square)](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)
 [![License](https://img.shields.io/badge/License-Apache_2.0-090D16?style=flat-square)](LICENSE)
 
-[BF16 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) · [NVFP4 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) · [MXFP4 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) · [SFT + ORPO Dataset](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) · [1-Click Colab GPU Notebook](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) · [中文说明](#中文说明)
+[HF Release Collection](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb) · [BF16 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) · [NVFP4 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) · [MXFP4 Model](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) · [SFT + ORPO Dataset](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) · [1-Click Colab GPU Notebook](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) · [中文说明](#中文说明)
 
 </div>
 
@@ -30,12 +31,32 @@ Recent high-traction open-weight models converge on three decisive practical cap
 
 ## Published Hugging Face Release Family
 
-| Artifact | Type | Base / Lineage | Highlights |
-| --- | --- | --- | --- |
-| [**`IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO`**](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) | `Dataset` | Open `Apache-2.0` / `CC-BY-4.0` / `MIT` sources | `2,400` SFT windows + `800` contrastive ORPO preference pairs |
-| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `Model (BF16)` | Finetune of [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B) (`851bf6e8`) | Full `738`-tensor BF16 (`visual` + `mtp` intact), `eval_comparison.json`, `SHA256SUMS` |
-| [**`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) | `Model (NVFP4)` | Quantized from `IteraCoder-4B-Adaptive` | `group_size=16`, shared fused FP32 global scales, BF16 Vision/MTP/DeltaNet gates |
-| [**`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) | `Model (MXFP4)` | Quantized from `IteraCoder-4B-Adaptive` | `OCP MXFP4` (`group_size=32`, E8M0 MSE), Blackwell / Marlin / ROCm ready |
+All 4 public repositories are indexed in the official [**IteraCoder-4B-Adaptive Release Family Collection**](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb), ship full verified **`SHA256SUMS`** manifests, and include complete run provenance (`dataset_stats.json`, `training-run.json`, `eval_comparison.json`, `quantization-run.json`).
+
+| Artifact | Type & Commit | Footprint / Volume | Measured Fidelity & Highlights |
+| --- | --- | ---: | --- |
+| [**`IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO`**](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) | `Dataset` (`40e28715`) | `1,199` SFT · `505` ORPO | Balanced `582` fast + `617` deep rows; `-96.9%` think words on ORPO pairs |
+| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `Model (BF16)` (`f5f2f178`) | **8.68 GiB** (`738` tensors) | `200` merged LoRA linears + **297 bit-exact `visual` + 15 bit-exact `mtp`** |
+| [**`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) | `Model (NVFP4)` (`8e7b64ef`) | **3.91 GiB** *(-55.0%)* | **20.456 dB** mean SQNR · `group_size=16`, shared fused vLLM scales, 1 shard |
+| [**`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) | `Model (MXFP4)` (`63ec7a8c`) | **3.80 GiB** *(-56.2%)* | **18.974 dB** mean SQNR · `OCP MXFP4` (`group_size=32`, E8M0 MSE), 1 shard |
+
+---
+
+## Measured Before-vs-After Benchmark (`IteraCoder-36-Deterministic-Eval-v1`)
+
+Trained on a single Google Colab **Tesla T4 (`14.56 GiB` VRAM, peak `13.08 GiB` allocated)** using our 256-token activation-checkpointed cross-entropy & SM75 FP16 Tensor Core fast path (`Stage-1 SFT` loss `0.5567 -> 0.2419`; `Stage-2 ORPO` loss `0.4191 -> 0.2751`, **`96.2%` preference accuracy**, **`+2.298` log-odds margin**). Evaluated deterministically (`do_sample=False`, `max_new_tokens=512`, default `enable_thinking=True`) across 36 held-out tasks strictly disjoint from training data (`eval_comparison.json`):
+
+| Metric | `Qwen/Qwen3.5-4B` *(Base)* | **`IteraCompute/IteraCoder-4B-Adaptive`** | Measured Delta |
+| --- | ---: | ---: | ---: |
+| **Overall Pass@1 / Accuracy (36 tasks)** | 41.7% | **52.8%** | **+11.1 pp** |
+| Structured Tool-Use Accuracy (12 tasks) | 100.0% | **100.0%** | **Maintained 100%** |
+| Executable Python & SWE Bug-Fix Pass@1 (12 tasks) | 8.3% | **16.7%** | **+8.3 pp (2.0×)** |
+| Systems & Algorithmic Math Accuracy (12 tasks) | 16.7% | **41.7%** | **+25.0 pp (2.5×)** |
+| `fast`-Tier Task Accuracy (14 tasks) | 57.1% | **85.7%** | **+28.6 pp** |
+| `<think>` Clean Closure Rate (within 512-tok cap) | 58.3% | **69.4%** | **+11.1 pp** |
+| **Mean `<think>` Tokens (`fast` Direct Tier)** | 262.5 | **176.8** | **-32.7%** |
+| Mean `<think>` Tokens (All 36 Tasks) | 347.5 | **293.3** | **-15.6%** |
+| Mean Single-Request Latency (T4 FP16) | 27.27 s | **24.44 s** | **1.12× faster** |
 
 ---
 
@@ -103,9 +124,9 @@ pytest -q
 
 **`IteraCoder-4B-Adaptive`** 是 [IteraCompute](https://iteracompute.com/) 开源的端到端大模型后训练与 4-bit 微缩量化项目，基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)（固定 Commit `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`）训练并发布完整模型家族：
 
-1. **自适应 `<think>` 门控（两阶段 `LoRA SFT + ORPO`）**：消除推理模型在简单工具调用与基础代码生成上的长篇废话“思考税”，在复杂多文件 SWE 调试与算法推理上保留高密度结构化推理。
-2. **分片级无损合并（100% 保留多模态视觉与 `mtp.*` 投机解码层）**：绕开常规 `transformers` 导出丢失未实例化 `mtp.*` 投机解码权重的缺陷，直接对原始 `safetensors` 分片执行 FP32 矩阵增量合并，逐比特保留全部 `297` 个视觉编码器张量与 `15` 个 MTP 投机解码张量。
-3. **全套可复现开源资产**：包含 [双阶段数据集](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)、[BF16 主模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive)、[NVFP4 量化模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4)、[OCP MXFP4 量化模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)、36 题确定性评测套件以及单卡 Colab GPU 一键训练量化 Notebook。
+1. **自适应 `<think>` 门控（两阶段 `LoRA SFT + ORPO`）**：单卡 Tesla T4 完成两阶段训练（Stage-1 SFT Loss `0.5567 -> 0.2419`；Stage-2 ORPO 偏好准确率 `96.2%`），36 题确定性评测总准确率从 `41.7%` 提升至 **`52.8%`（`+11.1 pp`）**，`fast` 层准确率从 `57.1%` 升至 **`85.7%`** 且 `<think>` Token 减少 **`32.7%`**，工具调用保持 **`100.0%`**。
+2. **分片级无损合并（100% 保留多模态视觉与 `mtp.*` 投机解码层）**：绕开常规 `transformers` 导出丢失未实例化 `mtp.*` 投机解码权重的缺陷，直接对原始 `safetensors` 分片执行 FP32 矩阵增量合并，逐比特保留全部 `297` 个视觉编码器张量与 `15` 个 MTP 投机解码张量（共 `738` 张量，`8.68 GiB`）。
+3. **全套可复现开源资产**：已全部公开收录于 [IteraCoder-4B-Adaptive Release Family Collection](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb)，包含 [双阶段数据集](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)（`1,199` SFT + `505` ORPO）、[BF16 主模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive)、[NVFP4 量化模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4)（`3.91 GiB` / `20.456 dB`）、[OCP MXFP4 量化模型](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)（`3.80 GiB` / `18.974 dB`）、36 题确定性评测套件以及单卡 Colab GPU 一键训练量化 Notebook。
 
 ---
 
