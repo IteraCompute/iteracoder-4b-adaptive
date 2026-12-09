@@ -29,22 +29,38 @@ Recent high-traction open-weight models converge on three decisive practical cap
 
 ---
 
-## Published Hugging Face Release Family
+## Published Hugging Face Release Family (`0.8B / 2B / 4B`)
 
-All 4 public repositories are indexed in the official [**IteraCoder-4B-Adaptive Release Family Collection**](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb), ship full verified **`SHA256SUMS`** manifests, and include complete run provenance (`dataset_stats.json`, `training-run.json`, `eval_comparison.json`, `quantization-run.json`).
+All 10 public repositories (`1` dataset + `3` parameter tiers × `BF16 / NVFP4 / MXFP4`) are indexed in the official [**IteraCoder Adaptive Release Family (0.8B / 2B / 4B) Collection**](https://huggingface.co/collections/IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb), ship full verified **`SHA256SUMS`** manifests, and include complete provenance (`dataset_stats.json`, `training-run.json`, `eval_comparison.json`, `quantization-run.json`).
 
-| Artifact | Type & Commit | Footprint / Volume | Measured Fidelity & Highlights |
+| Artifact | Type & Base | Footprint / Volume | Measured Fidelity & Highlights |
 | --- | --- | ---: | --- |
 | [**`IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO`**](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) | `Dataset` (`40e28715`) | `1,199` SFT · `505` ORPO | Balanced `582` fast + `617` deep rows; `-96.9%` think words on ORPO pairs |
-| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `Model (BF16)` (`f5f2f178`) | **8.68 GiB** (`738` tensors) | `200` merged LoRA linears + **297 bit-exact `visual` + 15 bit-exact `mtp`** |
-| [**`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) | `Model (NVFP4)` (`8e7b64ef`) | **3.91 GiB** *(-55.0%)* | **20.456 dB** mean SQNR · `group_size=16`, shared fused vLLM scales, 1 shard |
-| [**`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) | `Model (MXFP4)` (`63ec7a8c`) | **3.80 GiB** *(-56.2%)* | **18.974 dB** mean SQNR · `OCP MXFP4` (`group_size=32`, E8M0 MSE), 1 shard |
+| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `BF16` (`Qwen3.5-4B`) | **8.68 GiB** (`738` tensors) | **Flagship**: `41.7% -> 52.8%` (`+11.1 pp`), fast `<think>` `-32.7%`, `297` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **3.91 GiB** *(-55.0%)* | **20.456 dB** mean SQNR · shared fused vLLM scales, 1 shard |
+| [**`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **3.80 GiB** *(-56.2%)* | **18.974 dB** mean SQNR · `OCP MXFP4` E8M0 MSE, Blackwell / Marlin / ROCm |
+| [**`IteraCompute/IteraCoder-2B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive) | `BF16` (`Qwen3.5-2B`) | **4.24 GiB** (`632` tensors) | Experimental v1 `2B`: `</think>` closure `38.9% -> 44.4%`, `91.7%` tool-use, `297` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-2B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **2.40 GiB** *(-43.4%)* | **20.490 dB** mean SQNR · `1.68 GiB` protected BF16 Vision & MTP |
+| [**`IteraCompute/IteraCoder-2B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **2.36 GiB** *(-44.3%)* | **18.875 dB** mean SQNR · `OCP MXFP4` E8M0 MSE |
+| [**`IteraCompute/IteraCoder-0.8B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive) | `BF16` (`Qwen3.5-0.8B`) | **1.63 GiB** (`488` tensors) | **Edge**: `30.6% -> 33.3%` (`+2.8 pp`), Python/SWE `+16.7 pp`, fast `<think>` `-32.8%`, `153` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-0.8B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **0.96 GiB** *(-40.9%)* | **20.476 dB** mean SQNR · Sub-1 GiB multimodal + MTP edge agent |
+| [**`IteraCompute/IteraCoder-0.8B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **0.95 GiB** *(-41.8%)* | **18.917 dB** mean SQNR · Sub-1 GiB `OCP MXFP4` E8M0 MSE |
 
 ---
 
 ## Measured Before-vs-After Benchmark (`IteraCoder-36-Deterministic-Eval-v1`)
 
-Trained on a single Google Colab **Tesla T4 (`14.56 GiB` VRAM, peak `13.08 GiB` allocated)** using our 256-token activation-checkpointed cross-entropy & SM75 FP16 Tensor Core fast path (`Stage-1 SFT` loss `0.5567 -> 0.2419`; `Stage-2 ORPO` loss `0.4191 -> 0.2751`, **`96.2%` preference accuracy**, **`+2.298` log-odds margin**). Evaluated deterministically (`do_sample=False`, `max_new_tokens=512`, default `enable_thinking=True`) across 36 held-out tasks strictly disjoint from training data (`eval_comparison.json`):
+All three parameter tiers were trained on a single Google Colab **Tesla T4 (`14.56 GiB` VRAM)** using our 256-token activation-checkpointed cross-entropy & SM75 FP16 Tensor Core path (`ORPO preference accuracy: 96.2%–98.8%`) and evaluated deterministically (`do_sample=False`, `max_new_tokens=512`, default `enable_thinking=True`) across 36 held-out tasks strictly disjoint from training data (`eval_comparison.json`):
+
+### Multi-Size Family Overview
+
+| Model Tier | Overall Pass@1 (Base -> Tuned) | `fast`-Tier Acc | `</think>` Closure | Overall `<think>` Tokens | `fast` `<think>` Tokens | Latency Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`IteraCoder-4B-Adaptive`** *(Flagship)* | 41.7% -> **52.8%** (**+11.1 pp**) | 57.1% -> **85.7%** | 58.3% -> **69.4%** | 347.5 -> **293.3** (**-15.6%**) | 262.5 -> **176.8** (**-32.7%**) | **1.12×** |
+| **`IteraCoder-0.8B-Adaptive`** *(Edge)* | 30.6% -> **33.3%** (**+2.8 pp**) | 42.9% -> **64.3%** | 33.3% -> **61.1%** | 396.4 -> **291.9** (**-26.4%**) | 327.0 -> **219.7** (**-32.8%**) | **1.18×** |
+| **`IteraCoder-2B-Adaptive`** *(Exp. v1)* | 36.1% -> 30.6% (-5.6 pp) | 57.1% -> 42.9% | 38.9% -> **44.4%** | 368.0 -> 377.4 (+2.6%) | 289.5 -> 325.9 (+12.6%) | 0.96× |
+
+### Flagship `IteraCoder-4B-Adaptive` Category Breakdown
 
 | Metric | `Qwen/Qwen3.5-4B` *(Base)* | **`IteraCompute/IteraCoder-4B-Adaptive`** | Measured Delta |
 | --- | ---: | ---: | ---: |
