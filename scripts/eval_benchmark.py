@@ -919,9 +919,13 @@ def evaluate_model(
         AutoModelForImageTextToText = None
 
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
-    if torch.cuda.is_available() and torch.cuda.get_device_properties(0).major < 8:
-        max_new_tokens = min(max_new_tokens, 512)
+    cc_major = torch.cuda.get_device_properties(0).major if torch.cuda.is_available() else 8
+    if torch.cuda.is_available():
+        dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
+        if cc_major < 8:
+            max_new_tokens = min(max_new_tokens, 512)
+    else:
+        dtype = torch.float32
     tokenizer = AutoTokenizer.from_pretrained(model_source, trust_remote_code=True)
 
     attn_impl = "sdpa"
@@ -949,6 +953,19 @@ def evaluate_model(
         )
     model.to(device)
     model.eval()
+
+    if torch.cuda.is_available() and dtype == torch.float16:
+        with torch.inference_mode():
+            probe_ids = torch.tensor([[1, 2, 3, 4]], dtype=torch.long, device=device)
+            probe_out = model(input_ids=probe_ids, use_cache=False)
+            if not torch.isfinite(probe_out.logits).all():
+                print("[eval] FP16 probe non-finite on SM75; falling back to BF16.")
+                dtype = torch.bfloat16
+                model.to(dtype=torch.bfloat16)
+            else:
+                print("[eval] Using native FP16 Tensor Cores on SM75 GPU.")
+            del probe_out
+        torch.cuda.empty_cache()
 
     eos_candidates: set[int] = set()
     if isinstance(tokenizer.eos_token_id, int):

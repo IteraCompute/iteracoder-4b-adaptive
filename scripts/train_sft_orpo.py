@@ -239,7 +239,7 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
     return profile
 
 
-def load_qwen35_backbone(model_source: str, dtype: torch.dtype) -> Any:
+def load_qwen35_backbone(model_source: str, cc_major: int = 8) -> tuple[Any, str, Any, torch.dtype]:
     from transformers import AutoConfig, AutoModelForCausalLM
 
     try:
@@ -257,25 +257,29 @@ def load_qwen35_backbone(model_source: str, dtype: torch.dtype) -> Any:
 
     cfg = AutoConfig.from_pretrained(model_source, trust_remote_code=True)
     loader_cls = AutoModelForImageTextToText if AutoModelForImageTextToText is not None else AutoModelForCausalLM
-    try:
-        model = loader_cls.from_pretrained(
-            model_source,
-            dtype=dtype,
-            attn_implementation=attn_impl,
-            trust_remote_code=True,
-        )
-    except TypeError:
-        model = loader_cls.from_pretrained(
-            model_source,
-            torch_dtype=dtype,
-            attn_implementation=attn_impl,
-            trust_remote_code=True,
-        )
 
+    def _load_with_dtype(target_dtype: torch.dtype) -> Any:
+        try:
+            return loader_cls.from_pretrained(
+                model_source,
+                dtype=target_dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+        except TypeError:
+            return loader_cls.from_pretrained(
+                model_source,
+                torch_dtype=target_dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+
+    chosen_dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
+    model = _load_with_dtype(chosen_dtype)
     model.config.use_cache = False
     if hasattr(model.config, "text_config") and model.config.text_config is not None:
         model.config.text_config.use_cache = False
-    return model, attn_impl, cfg
+    return model, attn_impl, cfg, chosen_dtype
 
 
 def main() -> None:
@@ -340,8 +344,27 @@ def main() -> None:
     )
 
     t_start = time.time()
-    model, attn_impl, _ = load_qwen35_backbone(args.base_model, dtype=torch.bfloat16)
+    cc_major = torch.cuda.get_device_properties(0).major
+    model, attn_impl, _, amp_dtype = load_qwen35_backbone(args.base_model, cc_major=cc_major)
     model.to(device)
+
+    # On SM75 (T4), verify FP16 forward finiteness once; fallback to BF16 if any logit overflows
+    if amp_dtype == torch.float16:
+        with torch.inference_mode(), torch.amp.autocast("cuda", dtype=torch.float16):
+            probe_ids = torch.tensor([[1, 2, 3, 4]], dtype=torch.long, device=device)
+            probe_out = model(input_ids=probe_ids, use_cache=False)
+            if not torch.isfinite(probe_out.logits).all():
+                print("[train] FP16 probe non-finite on SM75; falling back to BF16.")
+                amp_dtype = torch.bfloat16
+                model.to(dtype=torch.bfloat16)
+            else:
+                print("[train] Verified finite FP16 Tensor Core path on SM75 GPU.")
+            del probe_out
+        torch.cuda.empty_cache()
+
+    use_grad_scaler = amp_dtype == torch.float16
+    hw["compute_dtype"] = str(amp_dtype)
+
     try:
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     except TypeError:
@@ -367,6 +390,8 @@ def main() -> None:
         if param.requires_grad:
             if ".visual." in name or "mtp." in name:
                 raise RuntimeError(f"Forbidden LoRA attachment on protected vision/MTP module: {name}")
+            if use_grad_scaler and param.dtype != torch.float32:
+                param.data = param.data.float()
             trainable_params += param.numel()
             if "lora_A" in name:
                 touched_modules.append(name)
@@ -404,6 +429,7 @@ def main() -> None:
     sft_opt_step = 0
     sft_supervised_tokens = 0
     sft_losses: list[float] = []
+    sft_scaler = torch.amp.GradScaler("cuda", enabled=use_grad_scaler)
     sft_optimizer.zero_grad(set_to_none=True)
     t_sft_start = time.time()
 
@@ -415,26 +441,28 @@ def main() -> None:
         micro_in_step = 0
         for b_idx, batch_items in enumerate(batches):
             input_ids, attention_mask, labels = collate_causal_batch(batch_items, pad_token_id, device)
-            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            with torch.amp.autocast("cuda", dtype=amp_dtype):
                 outputs = peft_model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
                 _, nll_sum, tok_cnt = compute_chunked_sequence_nll(outputs.logits, labels)
                 total_tok = tok_cnt.sum().clamp(min=1.0)
                 batch_loss = nll_sum.sum() / total_tok
                 scaled_loss = batch_loss / sft_accum
 
-            scaled_loss.backward()
+            sft_scaler.scale(scaled_loss).backward()
             running_loss += float(batch_loss.detach().item())
             sft_supervised_tokens += int(tok_cnt.sum().item())
             micro_in_step += 1
 
             is_step_boundary = (micro_in_step >= sft_accum) or (b_idx == len(batches) - 1)
             if is_step_boundary:
+                sft_scaler.unscale_(sft_optimizer)
                 grad_norm = float(
                     torch.nn.utils.clip_grad_norm_(
                         [p for p in peft_model.parameters() if p.requires_grad], 1.0
                     ).item()
                 )
-                sft_optimizer.step()
+                sft_scaler.step(sft_optimizer)
+                sft_scaler.update()
                 sft_scheduler.step()
                 sft_optimizer.zero_grad(set_to_none=True)
                 sft_opt_step += 1
@@ -494,6 +522,7 @@ def main() -> None:
     orpo_margins: list[float] = []
     orpo_accs: list[float] = []
     orpo_supervised_tokens = 0
+    orpo_scaler = torch.amp.GradScaler("cuda", enabled=use_grad_scaler)
     orpo_optimizer.zero_grad(set_to_none=True)
     t_orpo_start = time.time()
 
@@ -513,7 +542,7 @@ def main() -> None:
             c_ids, c_mask, c_lbl = collate_causal_batch([p["chosen"] for p in batch_pairs], pad_token_id, device)
             r_ids, r_mask, r_lbl = collate_causal_batch([p["rejected"] for p in batch_pairs], pad_token_id, device)
 
-            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            with torch.amp.autocast("cuda", dtype=amp_dtype):
                 c_out = peft_model(input_ids=c_ids, attention_mask=c_mask, use_cache=False)
                 c_mean_nll, _, c_tok = compute_chunked_sequence_nll(c_out.logits, c_lbl)
                 del c_out
@@ -527,7 +556,7 @@ def main() -> None:
                 )
                 scaled_loss = pair_loss / orpo_accum
 
-            scaled_loss.backward()
+            orpo_scaler.scale(scaled_loss).backward()
             run_loss += float(pair_loss.detach().item())
             run_margin += float(log_or.mean().item())
             run_acc += float(pref_acc.item())
@@ -536,12 +565,14 @@ def main() -> None:
 
             is_step_boundary = (micro_in_step >= orpo_accum) or (b_idx == len(batches) - 1)
             if is_step_boundary:
+                orpo_scaler.unscale_(orpo_optimizer)
                 grad_norm = float(
                     torch.nn.utils.clip_grad_norm_(
                         [p for p in peft_model.parameters() if p.requires_grad], 1.0
                     ).item()
                 )
-                orpo_optimizer.step()
+                orpo_scaler.step(orpo_optimizer)
+                orpo_scaler.update()
                 orpo_scheduler.step()
                 orpo_optimizer.zero_grad(set_to_none=True)
                 orpo_opt_step += 1
