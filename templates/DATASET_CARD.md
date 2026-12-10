@@ -27,14 +27,21 @@ configs:
         path: data/orpo-*.parquet
 ---
 
+<div align="center">
+
 # IteraCoder-Adaptive-Agent-SFT-ORPO
 
 **Open-licensed two-stage post-training dataset (`SFT` + `ORPO`) for adaptive `<think>` token gating, multi-turn repository SWE debugging, and structured function calling — curated by [IteraCompute](https://iteracompute.com/).**
 
+[![HF Collection](https://img.shields.io/badge/HF_Collection-IteraCoder_0.8B_%2F_2B_%2F_4B-F59E0B?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)
 [![BF16 Model](https://img.shields.io/badge/BF16_Model-IteraCoder--4B--Adaptive-087DFF?style=flat-square)](https://huggingface.co/{{MERGED_MODEL_REPO_ID}})
-[![NVFP4 Model](https://img.shields.io/badge/NVFP4_4bit-IteraCoder--4B--Adaptive--NVFP4-087DFF?style=flat-square)](https://huggingface.co/{{NVFP4_MODEL_REPO_ID}})
-[![MXFP4 Model](https://img.shields.io/badge/OCP_MXFP4-IteraCoder--4B--Adaptive--MXFP4-0055FF?style=flat-square)](https://huggingface.co/{{MXFP4_MODEL_REPO_ID}})
-[![GitHub Pipeline](https://img.shields.io/badge/GitHub-Reproducible_Pipeline-090D16?style=flat-square)]({{GITHUB_REPO_URL}})
+[![NVFP4 Model](https://img.shields.io/badge/NVFP4_4bit-IteraCoder--4B--Adaptive--NVFP4-0055FF?style=flat-square)](https://huggingface.co/{{NVFP4_MODEL_REPO_ID}})
+[![MXFP4 Model](https://img.shields.io/badge/OCP_MXFP4-IteraCoder--4B--Adaptive--MXFP4-090D16?style=flat-square)](https://huggingface.co/{{MXFP4_MODEL_REPO_ID}})
+[![GitHub Pipeline](https://img.shields.io/badge/GitHub-Reproducible_Pipeline-090D16?style=flat-square&logo=github)]({{GITHUB_REPO_URL}})
+
+[Why This Dataset](#why-this-dataset-exists-eliminating-the-reasoning-harness-tax) · [Splits & Stats](#dataset-splits--measured-statistics) · [Quick Usage](#quick-usage) · [Download & Verify](#download--verify) · [中文说明](#中文说明)
+
+</div>
 
 ---
 
@@ -94,6 +101,14 @@ orpo_ds = load_dataset("{{DATASET_REPO_ID}}", split="orpo")
 print(sft_ds[0]["complexity_tier"], sft_ds[0]["chosen_think_words"])
 ```
 
+## Download & Verify
+
+```bash
+hf download {{DATASET_REPO_ID}} --repo-type dataset --local-dir ./IteraCoder-Adaptive-Agent-SFT-ORPO
+cd IteraCoder-Adaptive-Agent-SFT-ORPO
+sha256sum -c SHA256SUMS
+```
+
 ---
 
 ## 中文说明
@@ -101,3 +116,11 @@ print(sft_ds[0]["complexity_tier"], sft_ds[0]["chosen_think_words"])
 `{{DATASET_REPO_ID}}` 是由 [IteraCompute](https://iteracompute.com/) 构建的开源自适应推理与代码智能体双阶段后训练数据集（`Apache-2.0`），用于训练 [`{{MERGED_MODEL_REPO_ID}}`](https://huggingface.co/{{MERGED_MODEL_REPO_ID}}) 及其 `NVFP4` / `MXFP4` 4-bit 量化版本。数据集针对常规推理模型在简单工具调用中产生大量冗余 `<think>` Token 的痛点，将样本划分为 **`fast` 零冗余直出层**与 **`deep` 紧凑深度推理层**，并提供 `{{SFT_ROWS}}` 条 SFT 样本与 `{{ORPO_ROWS}}` 对真实分布匹配的 ORPO 偏好对齐样本（平均压缩 `{{ORPO_REDUCTION_PCT}}%` 冗余思考词数）。构建脚本与训练流水线详见 [GitHub 开源仓库]({{GITHUB_REPO_URL}})。
 
 *Built at `{{CREATED_AT_UTC}}` with verified `SHA256SUMS`.*
+
+---
+
+<div align="center">
+
+Maintained by **[IteraCompute](https://iteracompute.com/)** · [Hugging Face Org](https://huggingface.co/IteraCompute) · [IteraCoder Family Collection](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb) · [Open-Source Training & Eval Repo]({{GITHUB_REPO_URL}})
+
+</div>

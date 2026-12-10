@@ -23,14 +23,23 @@ tags:
   - iteracompute
 ---
 
-# IteraCoder-4B-Adaptive-NVFP4
+<div align="center">
 
-**Production `compressed-tensors` `NVFP4` (`group_size=16`, shared vLLM co-fused global scales) 4-bit quantization of [`{{SOURCE_MODEL_ID}}`](https://huggingface.co/{{SOURCE_MODEL_ID}}) by [IteraCompute](https://iteracompute.com/) — reducing total safetensors footprint to `{{TOTAL_GIB}} GiB` (`-{{VRAM_SAVINGS_PCT}}%` vs BF16) at `{{MEAN_SQNR_DB}} dB` mean weight SQNR while preserving 100% native BF16 across all 27 Vision Encoder blocks, Gated-DeltaNet state gates, embeddings, and MTP speculative decoding layers.**
+# IteraCoder-4B-Adaptive — NVFP4 Mixed-Precision
 
-[![BF16 Parent](https://img.shields.io/badge/BF16_Parent-IteraCoder--4B--Adaptive-087DFF?style=flat-square)](https://huggingface.co/{{SOURCE_MODEL_ID}})
-[![OCP MXFP4 Twin](https://img.shields.io/badge/OCP_MXFP4_Twin-IteraCoder--4B--Adaptive--MXFP4-0055FF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)
-[![Training Dataset](https://img.shields.io/badge/HF_Dataset-SFT_%2B_ORPO-087DFF?style=flat-square)](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)
-[![GitHub Pipeline](https://img.shields.io/badge/GitHub-Training_%26_Quant_Code-090D16?style=flat-square)](https://github.com/IteraCompute/iteracoder-4b-adaptive)
+**Production `compressed-tensors` `NVFP4` (`group_size=16`, shared vLLM co-fused global scales) 4-bit quantization of [`{{SOURCE_MODEL_ID}}`](https://huggingface.co/{{SOURCE_MODEL_ID}}) by [IteraCompute](https://iteracompute.com/).**  
+**`-{{VRAM_SAVINGS_PCT}}%` footprint (`{{SOURCE_GIB}} GiB` → `{{TOTAL_GIB}} GiB`) · `{{MEAN_SQNR_DB}} dB` mean SQNR · 100% native BF16 Vision, DeltaNet Gates & MTP**
+
+[![Weights](https://img.shields.io/badge/Weights-{{TOTAL_GIB}}_GiB-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4)
+[![Savings](https://img.shields.io/badge/Size--{{VRAM_SAVINGS_PCT}}%25_vs_BF16-090D16?style=flat-square)](#quantization-summary-quantization-runjson)
+[![Mean SQNR](https://img.shields.io/badge/Mean_SQNR-{{MEAN_SQNR_DB}}_dB-0055FF?style=flat-square)](#quantization-summary-quantization-runjson)
+[![BF16 Parent](https://img.shields.io/badge/BF16_Parent-IteraCoder--4B--Adaptive-6366F1?style=flat-square)](https://huggingface.co/{{SOURCE_MODEL_ID}})
+[![OCP MXFP4 Twin](https://img.shields.io/badge/OCP_MXFP4_Twin-IteraCoder--4B--Adaptive--MXFP4-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4)
+[![HF Collection](https://img.shields.io/badge/HF_Collection-IteraCoder_Family-F59E0B?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)
+
+[Download & Verify](#download--verify) · [vLLM Deployment](#vllm-deployment) · [Quantization Summary](#quantization-summary-quantization-runjson) · [中文说明](#中文说明)
+
+</div>
 
 ---
 
@@ -50,8 +59,18 @@ tags:
 ### Parent Fine-Tune Capability & Adaptive `<think>` Efficiency (`eval_comparison.json`)
 
 Inherited from [`{{SOURCE_MODEL_ID}}`](https://huggingface.co/{{SOURCE_MODEL_ID}}) (two-stage `LoRA SFT + ORPO` over [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)):
-- **36-Task Deterministic Benchmark Pass@1**: **{{AFTER_OVERALL_ACC}}%** (vs `{{BASE_OVERALL_ACC}}%` on base `Qwen/Qwen3.5-4B`, `{{DELTA_OVERALL_ACC}}`)
-- **Mean `<think>` Token Overhead**: **-{{THINK_TOK_REDUCTION_PCT}}%** overall (`-{{FAST_THINK_REDUCTION_PCT}}%` on `fast` single-step tool/code tasks), yielding **{{LATENCY_SPEEDUP_X}}×** faster single-request completion latency.
+- **36-Task Deterministic Benchmark Pass@1 (`max_new_tokens=512`):** **{{AFTER_OVERALL_ACC}}%** (vs `{{BASE_OVERALL_ACC}}%` on base `Qwen/Qwen3.5-4B`, `{{DELTA_OVERALL_ACC}}`)
+- **Mean `<think>` Token Overhead:** **-{{THINK_TOK_REDUCTION_PCT}}%** overall (`-{{FAST_THINK_REDUCTION_PCT}}%` on `fast` single-step tool/code tasks), yielding **{{LATENCY_SPEEDUP_X}}×** faster single-request completion latency.
+
+---
+
+## Download & Verify
+
+```bash
+hf download IteraCompute/IteraCoder-4B-Adaptive-NVFP4 --local-dir ./IteraCoder-4B-Adaptive-NVFP4
+cd IteraCoder-4B-Adaptive-NVFP4
+sha256sum -c SHA256SUMS
+```
 
 ---
 
@@ -66,7 +85,7 @@ vllm serve IteraCompute/IteraCoder-4B-Adaptive-NVFP4 \
   --max-model-len 32768
 ```
 
-- **Recommended Hardware**: NVIDIA Blackwell GPUs (RTX 5060 Ti / 5070 / 5080 / 5090, RTX PRO 6000, B200/GB200 — comfortably fits inside **8 GB+ VRAM** with generous KV cache headroom). For RTX 30/40-series Ampere/Ada Marlin or AMD ROCm GPUs, use the sibling [`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4).
+- **Recommended Hardware:** NVIDIA Blackwell GPUs (RTX 5060 Ti / 5070 / 5080 / 5090, RTX PRO 6000, B200/GB200 — comfortably fits inside **8 GB+ VRAM** with generous KV cache headroom). For RTX 30/40-series Ampere/Ada Marlin or AMD ROCm GPUs, use the sibling [`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4).
 
 ---
 
@@ -74,4 +93,12 @@ vllm serve IteraCompute/IteraCoder-4B-Adaptive-NVFP4 \
 
 **`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`** 是 [`{{SOURCE_MODEL_ID}}`](https://huggingface.co/{{SOURCE_MODEL_ID}})（固定 Commit `{{SOURCE_REVISION}}`）的 `compressed-tensors` **`NVFP4`**（`group_size=16`）混合精度量化权重：
 - 语言主干 `{{QUANTIZED_MATRICES}}` 个线性层采用 NVFP4 量化并对 vLLM 融合算子（`gate_up_proj`、`qkv_proj`、`in_proj_qkvz`）共享精确全局 FP32 缩放因子，实测平均重建信噪比达 **`{{MEAN_SQNR_DB}} dB`**；
-- 全部 27 层视觉编码器（`model.visual.*`）、Gated-DeltaNet 状态衰减门控、词嵌入与 `mtp.*` 投机解码层 **100% 保持原始 BF16 精度**，总权重体积降至 **`{{TOTAL_GIB}} GiB`（节省 `{{VRAM_SAVINGS_PCT}}%`）**，可在 **8 GB+ 显存**的桌面/服务器 GPU 上流畅运行高并发代码与工具调用 Agent。
+- 全部视觉编码器（`model.visual.*`）、Gated-DeltaNet 状态衰减门控、词嵌入与 `mtp.*` 投机解码层 **100% 保持原始 BF16 精度**，总权重体积降至 **`{{TOTAL_GIB}} GiB`（节省 `{{VRAM_SAVINGS_PCT}}%`）**，可在 **8 GB+ 显存**的桌面/服务器 GPU 上流畅运行高并发代码与工具调用 Agent。
+
+---
+
+<div align="center">
+
+Maintained by **[IteraCompute](https://iteracompute.com/)** · [Hugging Face Org](https://huggingface.co/IteraCompute) · [IteraCoder Family Collection](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb) · [Open-Source Training & Eval Repo](https://github.com/IteraCompute/iteracoder-4b-adaptive)
+
+</div>
