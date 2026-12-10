@@ -45,6 +45,33 @@ BLUE_OCEAN_QUANT_TARGETS: list[dict[str, str]] = [
     },
 ]
 
+WAVE3_QUANT_TARGETS: list[dict[str, str]] = [
+    {
+        "source_id": "Nanbeige/Nanbeige4.3-3B",
+        "revision": "e46ac262e4e8baad8ac4c34ea96e49ab4d3a81de",
+        "nvfp4_repo": "IteraCompute/Nanbeige4.3-3B-NVFP4",
+        "mxfp4_repo": "IteraCompute/Nanbeige4.3-3B-MXFP4",
+        "nvfp4_tmpl": "templates/MODEL_CARD_NANBEIGE4_3_3B_NVFP4.md",
+        "mxfp4_tmpl": "templates/MODEL_CARD_NANBEIGE4_3_3B_MXFP4.md",
+    },
+    {
+        "source_id": "black-forest-labs/flung-8b",
+        "revision": "38e2406e4850e04e78f2032a7ad4c07e57ce81fe",
+        "nvfp4_repo": "IteraCompute/flung-8b-NVFP4",
+        "mxfp4_repo": "IteraCompute/flung-8b-MXFP4",
+        "nvfp4_tmpl": "templates/MODEL_CARD_FLUNG_8B_NVFP4.md",
+        "mxfp4_tmpl": "templates/MODEL_CARD_FLUNG_8B_MXFP4.md",
+    },
+    {
+        "source_id": "allenai/Molmo3-8B",
+        "revision": "b00d957bc9516a4483c7ee83d63718c25a53c108",
+        "nvfp4_repo": "IteraCompute/Molmo3-8B-NVFP4",
+        "mxfp4_repo": "IteraCompute/Molmo3-8B-MXFP4",
+        "nvfp4_tmpl": "templates/MODEL_CARD_MOLMO3_8B_NVFP4.md",
+        "mxfp4_tmpl": "templates/MODEL_CARD_MOLMO3_8B_MXFP4.md",
+    },
+]
+
 TRAIN_PROFILES: dict[str, dict[str, Any]] = {
     "train-0.8b": {
         "base_model_id": "Qwen/Qwen3.5-0.8B",
@@ -86,13 +113,19 @@ def ensure_hf_token() -> str:
     return os.environ["HF_TOKEN"]
 
 
-def run_blue_ocean_quant_wave(quant_repo_dir: Path, work_root: Path, token: str) -> list[dict[str, str]]:
+def run_blue_ocean_quant_wave(
+    quant_repo_dir: Path,
+    work_root: Path,
+    token: str,
+    targets: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
     from huggingface_hub import HfApi, add_collection_item, snapshot_download
 
     api = HfApi(token=token)
     published: list[dict[str, str]] = []
+    target_list = targets if targets is not None else BLUE_OCEAN_QUANT_TARGETS
 
-    for item in BLUE_OCEAN_QUANT_TARGETS:
+    for item in target_list:
         src_id = item["source_id"]
         rev = item["revision"]
         slug = src_id.replace("/", "_")
@@ -410,7 +443,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run multi-wave quant & compact training inside live Colab.")
     parser.add_argument(
         "--wave",
-        choices=("quant", "train-0.8b", "train-2b", "all"),
+        choices=("quant", "wave3", "train-0.8b", "train-2b", "all"),
         default="all",
     )
     parser.add_argument("--train-repo-dir", type=Path, default=Path("/content/iteracoder-4b-adaptive"))
@@ -423,7 +456,9 @@ def main() -> None:
 
     results: list[dict[str, str]] = []
     if args.wave in ("quant", "all"):
-        results.extend(run_blue_ocean_quant_wave(args.quant_repo_dir, args.work_root, token))
+        results.extend(run_blue_ocean_quant_wave(args.quant_repo_dir, args.work_root, token, BLUE_OCEAN_QUANT_TARGETS))
+    if args.wave == "wave3":
+        results.extend(run_blue_ocean_quant_wave(args.quant_repo_dir, args.work_root, token, WAVE3_QUANT_TARGETS))
     if args.wave in ("train-0.8b", "all"):
         results.extend(run_iteracoder_train_wave("train-0.8b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
     if args.wave in ("train-2b", "all"):
