@@ -33,7 +33,9 @@ from common import (
     DATASET_REPO_ID,
     LORA_TARGET_REGEX,
     MERGED_MODEL_REPO_ID,
+    estimate_model_bf16_gib,
     installed_package_versions,
+    should_use_4bit,
 )
 
 
@@ -187,31 +189,36 @@ def build_length_bucketed_batches(
     return batches
 
 
-def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[str, Any]:
+def detect_hardware_profile(
+    requested_max_seq_len: int | None = None,
+    *,
+    model_size_gib: float = 0.0,
+) -> dict[str, Any]:
     if not torch.cuda.is_available():
-        raise RuntimeError("CUDA GPU is required for Qwen3.5-4B training on Colab.")
+        raise RuntimeError("CUDA GPU is required for Qwen3.5 training on Colab.")
     props = torch.cuda.get_device_properties(0)
     vram_gib = props.total_memory / (1024**3)
     gpu_name = props.name
     cc_major = props.major
+    is_large_model = model_size_gib >= 12.0
 
     if vram_gib >= 70.0:
         profile = {
             "tier": "h100_or_a100_80gb",
-            "sft_micro_batch": 4,
-            "sft_grad_accum": 4,
-            "orpo_micro_batch": 2,
-            "orpo_grad_accum": 4,
-            "max_seq_len": 1664,
+            "sft_micro_batch": 2 if is_large_model else 4,
+            "sft_grad_accum": 8 if is_large_model else 4,
+            "orpo_micro_batch": 1 if is_large_model else 2,
+            "orpo_grad_accum": 8 if is_large_model else 4,
+            "max_seq_len": 1600 if is_large_model else 1664,
         }
     elif vram_gib >= 35.0:
         profile = {
             "tier": "a100_40gb",
-            "sft_micro_batch": 2,
-            "sft_grad_accum": 8,
+            "sft_micro_batch": 1 if is_large_model else 2,
+            "sft_grad_accum": 16 if is_large_model else 8,
             "orpo_micro_batch": 1,
             "orpo_grad_accum": 8,
-            "max_seq_len": 1600,
+            "max_seq_len": 1408 if is_large_model else 1600,
         }
     elif cc_major >= 8:
         profile = {
@@ -220,7 +227,7 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
             "sft_grad_accum": 16,
             "orpo_micro_batch": 1,
             "orpo_grad_accum": 8,
-            "max_seq_len": 1408,
+            "max_seq_len": 1280 if is_large_model else 1408,
         }
     else:
         profile = {
@@ -229,7 +236,7 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
             "sft_grad_accum": 16,
             "orpo_micro_batch": 1,
             "orpo_grad_accum": 8,
-            "max_seq_len": 1152,
+            "max_seq_len": 1024 if is_large_model else 1152,
         }
     if requested_max_seq_len is not None:
         profile["max_seq_len"] = requested_max_seq_len
@@ -239,7 +246,12 @@ def detect_hardware_profile(requested_max_seq_len: int | None = None) -> dict[st
     return profile
 
 
-def load_qwen35_backbone(model_source: str, cc_major: int = 8) -> tuple[Any, str, Any, torch.dtype]:
+def load_qwen35_backbone(
+    model_source: str,
+    cc_major: int = 8,
+    *,
+    use_4bit: bool = False,
+) -> tuple[Any, str, Any, torch.dtype]:
     from transformers import AutoConfig, AutoModelForCausalLM
 
     try:
@@ -257,25 +269,52 @@ def load_qwen35_backbone(model_source: str, cc_major: int = 8) -> tuple[Any, str
 
     cfg = AutoConfig.from_pretrained(model_source, trust_remote_code=True)
     loader_cls = AutoModelForImageTextToText if AutoModelForImageTextToText is not None else AutoModelForCausalLM
+    chosen_dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
 
-    def _load_with_dtype(target_dtype: torch.dtype) -> Any:
+    if use_4bit:
+        from transformers import BitsAndBytesConfig
+
+        bnb_cfg = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=chosen_dtype,
+            llm_int8_skip_modules=["visual", "lm_head", "mtp"],
+        )
         try:
-            return loader_cls.from_pretrained(
+            model = loader_cls.from_pretrained(
                 model_source,
-                dtype=target_dtype,
+                quantization_config=bnb_cfg,
+                device_map={"": 0},
+                dtype=chosen_dtype,
                 attn_implementation=attn_impl,
                 trust_remote_code=True,
             )
         except TypeError:
-            return loader_cls.from_pretrained(
+            model = loader_cls.from_pretrained(
                 model_source,
-                torch_dtype=target_dtype,
+                quantization_config=bnb_cfg,
+                device_map={"": 0},
+                torch_dtype=chosen_dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+    else:
+        try:
+            model = loader_cls.from_pretrained(
+                model_source,
+                dtype=chosen_dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+        except TypeError:
+            model = loader_cls.from_pretrained(
+                model_source,
+                torch_dtype=chosen_dtype,
                 attn_implementation=attn_impl,
                 trust_remote_code=True,
             )
 
-    chosen_dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
-    model = _load_with_dtype(chosen_dtype)
     model.config.use_cache = False
     if hasattr(model.config, "text_config") and model.config.text_config is not None:
         model.config.text_config.use_cache = False
@@ -304,6 +343,7 @@ def main() -> None:
     parser.add_argument("--orpo-epochs", type=int, default=1)
     parser.add_argument("--max-seq-len", type=int, default=None)
     parser.add_argument("--max-train-minutes", type=float, default=42.0)
+    parser.add_argument("--load-in-4bit", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -313,7 +353,16 @@ def main() -> None:
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
-    hw = detect_hardware_profile(args.max_seq_len)
+    model_size_gib = estimate_model_bf16_gib(args.base_model, args.base_model_id)
+    hw = detect_hardware_profile(args.max_seq_len, model_size_gib=model_size_gib)
+    use_4bit = should_use_4bit(
+        args.load_in_4bit,
+        model_size_gib=model_size_gib,
+        vram_gib=hw["vram_gib"],
+        mode="train",
+    )
+    hw["load_in_4bit"] = use_4bit
+    hw["estimated_bf16_gib"] = model_size_gib
     max_seq_len = hw["max_seq_len"]
     device = torch.device("cuda:0")
     print(f"[train] Hardware profile: {hw}")
@@ -348,8 +397,13 @@ def main() -> None:
 
     t_start = time.time()
     cc_major = torch.cuda.get_device_properties(0).major
-    model, attn_impl, _, amp_dtype = load_qwen35_backbone(args.base_model, cc_major=cc_major)
-    model.to(device)
+    model, attn_impl, _, amp_dtype = load_qwen35_backbone(
+        args.base_model,
+        cc_major=cc_major,
+        use_4bit=use_4bit,
+    )
+    if not use_4bit:
+        model.to(device)
 
     # On SM75 (T4), verify FP16 forward finiteness once; fallback to BF16 if any logit overflows
     if amp_dtype == torch.float16:
@@ -359,7 +413,8 @@ def main() -> None:
             if not torch.isfinite(probe_out.logits).all():
                 print("[train] FP16 probe non-finite on SM75; falling back to BF16.")
                 amp_dtype = torch.bfloat16
-                model.to(dtype=torch.bfloat16)
+                if not use_4bit:
+                    model.to(dtype=torch.bfloat16)
             else:
                 print("[train] Verified finite FP16 Tensor Core path on SM75 GPU.")
             del probe_out
@@ -368,12 +423,24 @@ def main() -> None:
     use_grad_scaler = amp_dtype == torch.float16
     hw["compute_dtype"] = str(amp_dtype)
 
-    try:
-        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    except TypeError:
-        model.gradient_checkpointing_enable()
-    if hasattr(model, "enable_input_require_grads"):
-        model.enable_input_require_grads()
+    if use_4bit:
+        from peft import prepare_model_for_kbit_training
+
+        try:
+            model = prepare_model_for_kbit_training(
+                model,
+                use_gradient_checkpointing=True,
+                gradient_checkpointing_kwargs={"use_reentrant": False},
+            )
+        except TypeError:
+            model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    else:
+        try:
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        except TypeError:
+            model.gradient_checkpointing_enable()
+        if hasattr(model, "enable_input_require_grads"):
+            model.enable_input_require_grads()
 
     lora_cfg = LoraConfig(
         r=args.lora_r,
@@ -645,7 +712,7 @@ def main() -> None:
             "total_loaded_parameters": total_params,
             "trainable_pct": round(100.0 * trainable_params / max(1, total_params), 4),
             "protected_untouched_subsystems": [
-                "model.visual.* (297 BF16 tensors)",
+                "model.visual.* (all BF16 vision tensors)",
                 "mtp.* (15 BF16 speculative decoding tensors)",
                 "linear_attn.{in_proj_a,in_proj_b,conv1d,A_log,dt_bias}",
                 "model.language_model.embed_tokens & norms",

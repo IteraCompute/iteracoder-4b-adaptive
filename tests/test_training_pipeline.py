@@ -362,3 +362,55 @@ def test_colab_notebook_json_and_python_syntax_valid() -> None:
         src = "".join(cell["source"])
         ast.parse(src, filename=f"cell_{idx}.py")
 
+
+def test_9b_and_2b_v2_profiles_4bit_policy_and_colab_notebook(tmp_path: Path) -> None:
+    import ast
+    from common import estimate_model_bf16_gib, should_use_4bit
+    from run_live_colab_wave import ITERACODER_COLLECTION_SLUG, TRAIN_PROFILES
+
+    assert ITERACODER_COLLECTION_SLUG == "IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb"
+
+    p9 = TRAIN_PROFILES["train-9b"]
+    assert p9["base_model_id"] == "Qwen/Qwen3.5-9B"
+    assert p9["base_model_revision"] == "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+    assert p9["bf16_repo"] == "IteraCompute/IteraCoder-9B-Adaptive"
+    assert p9["load_in_4bit"] == "auto"
+    assert p9["min_vram_gb"] == "12"
+
+    p2 = TRAIN_PROFILES["train-2b-v2"]
+    assert p2["base_model_id"] == "Qwen/Qwen3.5-2B"
+    assert p2["lora_r"] == "16"
+    assert p2["lora_alpha"] == "32"
+    assert float(p2["sft_lr"]) < 2.0e-4
+    assert float(p2["orpo_lr"]) < 6.0e-5
+    assert float(p2["orpo_beta"]) < 0.25
+
+    # Verify model size estimation & 4-bit auto policy across T4 (15 GiB), L4 (22.5 GiB), A100 (40 GiB)
+    assert estimate_model_bf16_gib(str(tmp_path / "missing"), "Qwen/Qwen3.5-9B") == 18.0
+    assert estimate_model_bf16_gib(str(tmp_path / "missing"), "Qwen/Qwen3.5-4B") == 0.0
+    assert should_use_4bit("auto", model_size_gib=18.0, vram_gib=15.0, mode="train") is True
+    assert should_use_4bit("auto", model_size_gib=18.0, vram_gib=22.5, mode="train") is True
+    assert should_use_4bit("auto", model_size_gib=18.0, vram_gib=39.5, mode="train") is False
+    assert should_use_4bit("auto", model_size_gib=18.0, vram_gib=15.0, mode="eval") is True
+    assert should_use_4bit("auto", model_size_gib=18.0, vram_gib=22.5, mode="eval") is False
+    assert should_use_4bit("never", model_size_gib=18.0, vram_gib=15.0, mode="train") is False
+    assert should_use_4bit("always", model_size_gib=4.2, vram_gib=80.0, mode="train") is True
+
+    # Verify 02_colab_train_iteracoder_9b_and_2b_v2.ipynb structure, syntax, and zero-arrow compliance
+    nb_file = ROOT / "notebooks" / "02_colab_train_iteracoder_9b_and_2b_v2.ipynb"
+    assert nb_file.is_file()
+    raw_text = nb_file.read_text(encoding="utf-8")
+    for arrow in ("\u2192", "\u2190", "\u2191", "\u2193", "\u21d2"):
+        assert arrow not in raw_text
+    nb = json.loads(raw_text)
+    assert nb["nbformat"] == 4
+    assert nb["metadata"]["accelerator"] == "GPU"
+    assert "c202236235762e1c871ad0ccb60c8ee5ba337b9a" in raw_text
+    assert "15852e8c16360a2fea060d615a32b45270f8a8fc" in raw_text
+    code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(code_cells) == 4
+    for idx, cell in enumerate(code_cells, start=1):
+        src = "".join(cell["source"])
+        ast.parse(src, filename=f"nb02_cell_{idx}.py")
+
+

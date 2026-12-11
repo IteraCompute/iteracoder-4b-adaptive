@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 QUANT_COLLECTION_SLUG = "IteraCompute/nvfp4-and-mxfp4-open-weight-quantizations-6b17b7402d966c3919ccd775"
-ITERACODER_COLLECTION_SLUG = "IteraCompute/iteracoder-4b-adaptive-release-family-6b18fca94c0b2c3f98c28deb"
+ITERACODER_COLLECTION_SLUG = "IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb"
 DATASET_REPO = "IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO"
 
 BLUE_OCEAN_QUANT_TARGETS: list[dict[str, str]] = [
@@ -82,6 +82,8 @@ TRAIN_PROFILES: dict[str, dict[str, Any]] = {
         "max_train_minutes": "15",
         "lora_r": "32",
         "lora_alpha": "64",
+        "load_in_4bit": "never",
+        "min_vram_gb": "8",
     },
     "train-2b": {
         "base_model_id": "Qwen/Qwen3.5-2B",
@@ -92,6 +94,38 @@ TRAIN_PROFILES: dict[str, dict[str, Any]] = {
         "max_train_minutes": "24",
         "lora_r": "32",
         "lora_alpha": "64",
+        "load_in_4bit": "never",
+        "min_vram_gb": "8",
+    },
+    "train-2b-v2": {
+        "base_model_id": "Qwen/Qwen3.5-2B",
+        "base_model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+        "bf16_repo": "IteraCompute/IteraCoder-2B-Adaptive",
+        "nvfp4_repo": "IteraCompute/IteraCoder-2B-Adaptive-NVFP4",
+        "mxfp4_repo": "IteraCompute/IteraCoder-2B-Adaptive-MXFP4",
+        "max_train_minutes": "28",
+        "lora_r": "16",
+        "lora_alpha": "32",
+        "sft_lr": "1.0e-4",
+        "orpo_lr": "3.0e-5",
+        "orpo_beta": "0.15",
+        "load_in_4bit": "never",
+        "min_vram_gb": "8",
+    },
+    "train-9b": {
+        "base_model_id": "Qwen/Qwen3.5-9B",
+        "base_model_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        "bf16_repo": "IteraCompute/IteraCoder-9B-Adaptive",
+        "nvfp4_repo": "IteraCompute/IteraCoder-9B-Adaptive-NVFP4",
+        "mxfp4_repo": "IteraCompute/IteraCoder-9B-Adaptive-MXFP4",
+        "max_train_minutes": "45",
+        "lora_r": "32",
+        "lora_alpha": "64",
+        "sft_lr": "1.2e-4",
+        "orpo_lr": "4.0e-5",
+        "orpo_beta": "0.20",
+        "load_in_4bit": "auto",
+        "min_vram_gb": "12",
     },
 }
 
@@ -241,6 +275,8 @@ def run_iteracoder_train_wave(
         token=token,
     )
 
+    eval_4bit_flag = str(cfg.get("load_in_4bit", "auto"))
+
     subprocess.run(
         [
             sys.executable,
@@ -250,26 +286,33 @@ def run_iteracoder_train_wave(
             "--output", str(eval_base_json),
             "--max-new-tokens", "768",
             "--label", f"{cfg['base_model_id'].split('/')[-1]}-Base",
+            "--load-in-4bit", eval_4bit_flag,
         ],
         check=True,
     )
 
-    subprocess.run(
-        [
-            sys.executable,
-            str(train_repo_dir / "scripts" / "train_sft_orpo.py"),
-            "--base-model", str(base_dir),
-            "--base-model-id", cfg["base_model_id"],
-            "--base-model-revision", cfg["base_model_revision"],
-            "--model-repo-id", cfg["bf16_repo"],
-            "--dataset-dir", str(dataset_dir),
-            "--output-dir", str(train_out),
-            "--lora-r", cfg["lora_r"],
-            "--lora-alpha", cfg["lora_alpha"],
-            "--max-train-minutes", cfg["max_train_minutes"],
-        ],
-        check=True,
-    )
+    train_cmd = [
+        sys.executable,
+        str(train_repo_dir / "scripts" / "train_sft_orpo.py"),
+        "--base-model", str(base_dir),
+        "--base-model-id", cfg["base_model_id"],
+        "--base-model-revision", cfg["base_model_revision"],
+        "--model-repo-id", cfg["bf16_repo"],
+        "--dataset-dir", str(dataset_dir),
+        "--output-dir", str(train_out),
+        "--lora-r", str(cfg["lora_r"]),
+        "--lora-alpha", str(cfg["lora_alpha"]),
+        "--max-train-minutes", str(cfg["max_train_minutes"]),
+        "--load-in-4bit", eval_4bit_flag,
+    ]
+    if "sft_lr" in cfg:
+        train_cmd.extend(["--sft-lr", str(cfg["sft_lr"])])
+    if "orpo_lr" in cfg:
+        train_cmd.extend(["--orpo-lr", str(cfg["orpo_lr"])])
+    if "orpo_beta" in cfg:
+        train_cmd.extend(["--orpo-beta", str(cfg["orpo_beta"])])
+
+    subprocess.run(train_cmd, check=True)
 
     subprocess.run(
         [
@@ -295,6 +338,7 @@ def run_iteracoder_train_wave(
             "--output", str(eval_after_json),
             "--max-new-tokens", "768",
             "--label", cfg["bf16_repo"].split("/")[-1],
+            "--load-in-4bit", eval_4bit_flag,
         ],
         check=True,
     )
@@ -361,6 +405,7 @@ def run_iteracoder_train_wave(
     common_sub = {
         "IteraCoder-4B-Adaptive-NVFP4": nv_short,
         "IteraCoder-4B-Adaptive-MXFP4": mx_short,
+        "IteraCoder-4B-Adaptive": model_short,
         "IteraCoder--4B--Adaptive--NVFP4": nv_short.replace("-", "--"),
         "IteraCoder--4B--Adaptive--MXFP4": mx_short.replace("-", "--"),
         "IteraCoder--4B--Adaptive": model_short.replace("-", "--"),
@@ -372,6 +417,11 @@ def run_iteracoder_train_wave(
         "{{FAST_THINK_REDUCTION_PCT}}": f"{comp['fast_tier_think_token_reduction_pct']:.1f}",
         "{{LATENCY_SPEEDUP_X}}": f"{comp['mean_latency_speedup_x']:.2f}",
     }
+    min_vram_gb = str(cfg.get("min_vram_gb", "8"))
+    if min_vram_gb != "8":
+        common_sub["8 GB+ VRAM"] = f"{min_vram_gb} GB+ VRAM"
+        common_sub["8 GB+ 显存"] = f"{min_vram_gb} GB+ 显存"
+        common_sub["8 GB 显存"] = f"{min_vram_gb} GB 显存"
 
     for fmt, target_repo, raw_tmpl in [
         ("nvfp4", cfg["nvfp4_repo"], train_repo_dir / "templates" / "MODEL_CARD_NVFP4.md"),
@@ -443,7 +493,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run multi-wave quant & compact training inside live Colab.")
     parser.add_argument(
         "--wave",
-        choices=("quant", "wave3", "train-0.8b", "train-2b", "all"),
+        choices=("quant", "wave3", "train-0.8b", "train-2b", "train-2b-v2", "train-9b", "train-9b-and-2b-v2", "all"),
         default="all",
     )
     parser.add_argument("--train-repo-dir", type=Path, default=Path("/content/iteracoder-4b-adaptive"))
@@ -463,6 +513,10 @@ def main() -> None:
         results.extend(run_iteracoder_train_wave("train-0.8b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
     if args.wave in ("train-2b", "all"):
         results.extend(run_iteracoder_train_wave("train-2b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+    if args.wave in ("train-2b-v2", "train-9b-and-2b-v2"):
+        results.extend(run_iteracoder_train_wave("train-2b-v2", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+    if args.wave in ("train-9b", "train-9b-and-2b-v2"):
+        results.extend(run_iteracoder_train_wave("train-9b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
 
     print("\n=== ALL REQUESTED WAVES COMPLETED ===")
     print(json.dumps({"wave": args.wave, "published_count": len(results), "published": results}, indent=2))

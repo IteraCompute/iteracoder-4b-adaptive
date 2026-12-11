@@ -542,7 +542,9 @@ def write_sha256sums(directory: Path) -> Path:
     return manifest_path
 
 
-def installed_package_versions(packages: tuple[str, ...] = ("torch", "transformers", "peft", "safetensors", "huggingface_hub")) -> dict[str, str]:
+def installed_package_versions(
+    packages: tuple[str, ...] = ("torch", "transformers", "peft", "bitsandbytes", "safetensors", "huggingface_hub"),
+) -> dict[str, str]:
     versions: dict[str, str] = {}
     for pkg in packages:
         try:
@@ -550,3 +552,40 @@ def installed_package_versions(packages: tuple[str, ...] = ("torch", "transforme
         except importlib.metadata.PackageNotFoundError:
             versions[pkg] = "not-installed"
     return versions
+
+
+_LARGE_BACKBONE_RE = re.compile(r"(?:^|[-_/])(7|8|9|12|14|27|32)b(?:\b|[-_])", re.IGNORECASE)
+
+
+def estimate_model_bf16_gib(model_source: str, model_id_hint: str = "") -> float:
+    """Estimate checkpoint BF16 weight footprint in GiB from local safetensors or model ID."""
+    path = Path(model_source)
+    if path.is_dir():
+        total_bytes = sum(p.stat().st_size for p in path.glob("*.safetensors") if p.is_file())
+        if total_bytes > 0:
+            return round(total_bytes / (1024**3), 2)
+    hint = model_id_hint.strip() if model_id_hint.strip() else path.name
+    m = _LARGE_BACKBONE_RE.search(hint)
+    if m:
+        return round(float(int(m.group(1))) * 2.0, 2)
+    return 0.0
+
+
+def should_use_4bit(
+    load_in_4bit: str,
+    *,
+    model_size_gib: float,
+    vram_gib: float,
+    mode: str = "train",
+) -> bool:
+    """Decide whether to load a Qwen3.5 backbone in NF4 4-bit mode (`auto` / `always` / `never`)."""
+    flag = load_in_4bit.strip().lower()
+    if flag == "always":
+        return True
+    if flag == "never":
+        return False
+    if flag != "auto":
+        raise ValueError(f"Unsupported load_in_4bit mode: {load_in_4bit!r}")
+    # 9B-class BF16 (~18 GiB) fits native BF16 on >=32 GiB GPUs for training and >=21 GiB GPUs for eval.
+    threshold_vram = 32.0 if mode == "train" else 21.0
+    return model_size_gib >= 12.0 and vram_gib < threshold_vram

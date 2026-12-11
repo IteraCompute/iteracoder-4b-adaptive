@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from common import render_qwen35_messages
+from common import estimate_model_bf16_gib, render_qwen35_messages, should_use_4bit
 
 
 @dataclass(frozen=True)
@@ -909,6 +909,7 @@ def evaluate_model(
     *,
     max_new_tokens: int = 768,
     label: str = "",
+    load_in_4bit: str = "auto",
 ) -> dict[str, Any]:
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -920,12 +921,24 @@ def evaluate_model(
 
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     cc_major = torch.cuda.get_device_properties(0).major if torch.cuda.is_available() else 8
+    vram_gib = (
+        torch.cuda.get_device_properties(0).total_memory / (1024**3)
+        if torch.cuda.is_available()
+        else 0.0
+    )
     if torch.cuda.is_available():
         dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
         if cc_major < 8:
             max_new_tokens = min(max_new_tokens, 512)
     else:
         dtype = torch.float32
+
+    model_size_gib = estimate_model_bf16_gib(model_source, label)
+    use_4bit = (
+        should_use_4bit(load_in_4bit, model_size_gib=model_size_gib, vram_gib=vram_gib, mode="eval")
+        if torch.cuda.is_available()
+        else False
+    )
     tokenizer = AutoTokenizer.from_pretrained(model_source, trust_remote_code=True)
 
     attn_impl = "sdpa"
@@ -937,24 +950,54 @@ def evaluate_model(
         attn_impl = "sdpa"
 
     loader_cls = AutoModelForImageTextToText if AutoModelForImageTextToText is not None else AutoModelForCausalLM
-    try:
-        model = loader_cls.from_pretrained(
-            model_source,
-            dtype=dtype,
-            attn_implementation=attn_impl,
-            trust_remote_code=True,
+    if use_4bit:
+        from transformers import BitsAndBytesConfig
+
+        print(f"[eval] Loading {model_source} in NF4 4-bit mode ({model_size_gib:.1f} GiB BF16 on {vram_gib:.1f} GiB GPU).")
+        bnb_cfg = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=dtype,
+            llm_int8_skip_modules=["visual", "lm_head", "mtp"],
         )
-    except TypeError:
-        model = loader_cls.from_pretrained(
-            model_source,
-            torch_dtype=dtype,
-            attn_implementation=attn_impl,
-            trust_remote_code=True,
-        )
-    model.to(device)
+        try:
+            model = loader_cls.from_pretrained(
+                model_source,
+                quantization_config=bnb_cfg,
+                device_map={"": 0},
+                dtype=dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+        except TypeError:
+            model = loader_cls.from_pretrained(
+                model_source,
+                quantization_config=bnb_cfg,
+                device_map={"": 0},
+                torch_dtype=dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+    else:
+        try:
+            model = loader_cls.from_pretrained(
+                model_source,
+                dtype=dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+        except TypeError:
+            model = loader_cls.from_pretrained(
+                model_source,
+                torch_dtype=dtype,
+                attn_implementation=attn_impl,
+                trust_remote_code=True,
+            )
+        model.to(device)
     model.eval()
 
-    if torch.cuda.is_available() and dtype == torch.float16:
+    if torch.cuda.is_available() and dtype == torch.float16 and not use_4bit:
         with torch.inference_mode():
             probe_ids = torch.tensor([[1, 2, 3, 4]], dtype=torch.long, device=device)
             probe_out = model(input_ids=probe_ids, use_cache=False)
@@ -1069,6 +1112,7 @@ def evaluate_model(
     summary = {
         "model_source": str(model_source),
         "label": label,
+        "eval_precision": f"nf4_4bit_{dtype}" if use_4bit else str(dtype),
         "num_tasks": len(records),
         "max_new_tokens": max_new_tokens,
         "overall_accuracy_pct": round(100.0 * avg([1.0 if r["passed"] else 0.0 for r in records]), 2),
@@ -1137,6 +1181,7 @@ def main() -> None:
     p_run.add_argument("--output", type=Path, required=True)
     p_run.add_argument("--max-new-tokens", type=int, default=768)
     p_run.add_argument("--label", type=str, default="")
+    p_run.add_argument("--load-in-4bit", choices=("auto", "always", "never"), default="auto")
 
     p_cmp = sub.add_parser("compare", help="Compare base vs fine-tuned evaluation JSONs.")
     p_cmp.add_argument("--base-json", type=Path, required=True)
@@ -1150,6 +1195,7 @@ def main() -> None:
             output_json=args.output,
             max_new_tokens=args.max_new_tokens,
             label=args.label,
+            load_in_4bit=args.load_in_4bit,
         )
     elif args.cmd == "compare":
         compare_evaluations(args.base_json, args.after_json, args.output)

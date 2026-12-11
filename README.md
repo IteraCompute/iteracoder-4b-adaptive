@@ -102,7 +102,8 @@ templates/
   MODEL_CARD_NVFP4.md               # NVFP4 Model Card template
   MODEL_CARD_MXFP4.md               # OCP MXFP4 Model Card template
 notebooks/
-  01_colab_train_iteracoder_4b_adaptive_family.ipynb  # 1-click end-to-end Google Colab GPU pipeline
+  01_colab_train_iteracoder_4b_adaptive_family.ipynb  # 1-click end-to-end Google Colab GPU pipeline (4B flagship)
+  02_colab_train_iteracoder_9b_and_2b_v2.ipynb        # 1-click Colab GPU pipeline for IteraCoder-9B-Adaptive + 2B v2
 tests/
   test_training_pipeline.py         # Offline unit & integration tests (chat template, ORPO math, surgical merge, eval)
 ```
@@ -113,7 +114,9 @@ tests/
 
 ### Option A — 1-Click Google Colab GPU Run
 
-Open [`notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb`](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) on a Colab GPU runtime (`T4`, `L4`, `A100`, or `H100`) with an `HF_TOKEN` secret configured, then select **Runtime → Run all**.
+- **4B Flagship (`01`)**: Open [`notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb`](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) on a Colab GPU runtime (`T4`, `L4`, `A100`, or `H100`).
+- **9B Flagship + 2B v2 (`02`)**: Open [`notebooks/02_colab_train_iteracoder_9b_and_2b_v2.ipynb`](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/02_colab_train_iteracoder_9b_and_2b_v2.ipynb) (auto NF4 QLoRA on `T4`/`L4`, native BF16 on `A100`/`H100`, plus anti-overfit `2B v2` tuning `r=16, sft_lr=1.0e-4, orpo_lr=3.0e-5, beta=0.15`).
+- In an existing connected Colab runtime, you can also run `python /content/iteracoder-4b-adaptive/scripts/run_live_colab_wave.py --wave train-9b-and-2b-v2` directly.
 
 ### Option B — CLI Step-by-Step
 
