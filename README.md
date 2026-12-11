@@ -10,18 +10,18 @@
   </a>
 </p>
 
-# IteraCoder-Adaptive (`0.8B / 2B / 4B`) — Post-Training, Merge & FP4 Pipeline
+# IteraCoder-Adaptive (`0.8B / 2B / 4B / 9B`) — Post-Training, Merge & FP4 Pipeline
 
 **Open-source two-stage `LoRA SFT + Monolithic ORPO` post-training, surgical Vision & MTP-preserving `safetensors` merger, 36-task deterministic evaluator, and 1-click Colab GPU pipeline by [IteraCompute](https://iteracompute.com/).**
 
 [![CI](https://github.com/IteraCompute/iteracoder-4b-adaptive/actions/workflows/ci.yml/badge.svg)](https://github.com/IteraCompute/iteracoder-4b-adaptive/actions/workflows/ci.yml)
-[![HF Collection](https://img.shields.io/badge/HF_Collection-10_Public_Repos-F59E0B?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)
+[![HF Collection](https://img.shields.io/badge/HF_Collection-13_Public_Repos-F59E0B?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)
 [![Flagship 4B](https://img.shields.io/badge/Flagship_4B-+11.1_pp_Pass%401_|_-32.6%25_Fast_Think-087DFF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive)
 [![Edge 0.8B](https://img.shields.io/badge/Edge_0.8B-0.96_GiB_FP4_|_1.18x_Faster-0055FF?style=flat-square)](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive)
 [![Dataset](https://img.shields.io/badge/HF_Dataset-1199_SFT_%2B_505_ORPO-6366F1?style=flat-square)](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)
 [![License](https://img.shields.io/badge/License-Apache_2.0-090D16?style=flat-square)](LICENSE)
 
-[HF Release Collection](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb) · [4B Flagship](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) · [0.8B Edge](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive) · [2B Exp. v1](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive) · [SFT + ORPO Dataset](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) · [1-Click Colab GPU Notebook](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) · [中文说明](#中文说明)
+[HF Release Collection](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb) · [4B Flagship](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) · [0.8B Edge](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive) · [9B Exp. v1](https://huggingface.co/IteraCompute/IteraCoder-9B-Adaptive) · [2B Exp. v2](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive) · [SFT + ORPO Dataset](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) · [Colab 4B](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/01_colab_train_iteracoder_4b_adaptive_family.ipynb) · [Colab 9B & 2B v2](https://colab.research.google.com/github/IteraCompute/iteracoder-4b-adaptive/blob/main/notebooks/02_colab_train_iteracoder_9b_and_2b_v2.ipynb) · [中文说明](#中文说明)
 
 </div>
 
@@ -34,25 +34,28 @@ Practical coding and tool-use agents demand three tightly coupled capabilities:
 1. **Zero "Harness Tax" Adaptive Reasoning**: Standard reasoning models spend 300–900 `<think>` tokens deliberating on unambiguous single-step tool invocations (`kubectl_logs`, `read_file`, `fetch_weather`), multiplying agent loop latency. **`IteraCoder-Adaptive`** trains a bimodal `<think>` gate directly under [`Qwen/Qwen3.5`](https://huggingface.co/Qwen)'s native `chat_template.jinja` (`enable_thinking=True`):
    - **`fast` tier**: Closes `</think>` promptly on unambiguous single-step tool calls and concise utility helpers.
    - **`deep` tier**: Allocates compact, surgical `<think>` plans (`25–135` words) on multi-constraint SWE bug fixes, multi-tool disambiguation, and algorithmic reasoning.
-2. **100% Bit-Exact Vision & Multi-Token Prediction (`mtp.*`) Preservation**: Standard `transformers` `merge_and_unload().save_pretrained()` exports silently strip uninstantiated `mtp.*` speculative decoding layers from `Qwen3.5`. Our shard-level merger (`scripts/merge_lora_preserve_vlm_mtp.py`) applies FP32 LoRA deltas strictly to language-backbone linear matrices (`200` on `4B`, `150` on `2B` / `0.8B`) while copying every **`model.visual.*`** tensor (`297` on `4B`/`2B`, `153` on `0.8B`) and all **`15` `mtp.*`** tensors bit-for-bit.
+2. **100% Bit-Exact Vision & Multi-Token Prediction (`mtp.*`) Preservation**: Standard `transformers` `merge_and_unload().save_pretrained()` exports silently strip uninstantiated `mtp.*` speculative decoding layers from `Qwen3.5`. Our shard-level merger (`scripts/merge_lora_preserve_vlm_mtp.py`) applies FP32 LoRA deltas strictly to language-backbone linear matrices (`200` on `9B` / `4B`, `150` on `2B` / `0.8B`) while copying every **`model.visual.*`** tensor (`333` on `9B`, `297` on `4B`/`2B`, `153` on `0.8B`) and all **`15` `mtp.*`** tensors bit-for-bit.
 3. **Day-0 Microscaling 4-Bit Deployment (`NVFP4` & `OCP MXFP4`)**: Every parameter tier ships alongside structurally verified `compressed-tensors` `NVFP4` (`group_size=16`, shared fused vLLM scales) and `OCP MXFP4` (`group_size=32`, E8M0 3-candidate MSE scales) twins for NVIDIA Blackwell, Hopper/Ampere Marlin, and AMD ROCm GPUs.
 
 ---
 
-## Published Hugging Face Release Family (`0.8B / 2B / 4B`)
+## Published Hugging Face Release Family (`0.8B / 2B / 4B / 9B`)
 
-All **10 public repositories** (`1` dataset + `3` parameter tiers × `BF16 / NVFP4 / MXFP4`) are indexed in the official [**IteraCoder Adaptive Release Family (0.8B / 2B / 4B) Collection**](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb), ship verified **`SHA256SUMS`** manifests, and include full provenance (`dataset_stats.json`, `training-run.json`, `eval_comparison.json`, `quantization-run.json`).
+All **13 public repositories** (`1` dataset + `4` parameter tiers × `BF16 / NVFP4 / MXFP4`) are indexed in the official [**IteraCoder Adaptive Release Family Collection**](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb), ship verified **`SHA256SUMS`** manifests, and include full provenance (`dataset_stats.json`, `training-run.json`, `eval_comparison.json`, `quantization-run.json`).
 
 | Artifact | Type & Base | Footprint / Volume | Measured Fidelity & Highlights |
 | --- | --- | ---: | --- |
 | [**`IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO`**](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO) | `Dataset` (`40e28715`) | `1,199` SFT · `505` ORPO | Balanced `582` fast + `617` deep rows; `-96.9%` think words on ORPO pairs |
-| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `BF16` (`Qwen3.5-4B`) | **8.68 GiB** (`738` tensors) | **Flagship**: `41.7% → 52.8%` (`+11.1 pp`), fast `<think>` `-32.6%`, `297` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-4B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive) | `BF16` (`Qwen3.5-4B`) | **8.68 GiB** (`738` tensors) | **Flagship**: `41.7%` to `52.8%` (`+11.1 pp`), fast `<think>` `-32.6%`, `297` visual + `15` MTP intact |
 | [**`IteraCompute/IteraCoder-4B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **3.91 GiB** *(-55.0%)* | **20.456 dB** mean SQNR · shared fused vLLM scales, 1 shard |
 | [**`IteraCompute/IteraCoder-4B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-4B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **3.80 GiB** *(-56.2%)* | **18.974 dB** mean SQNR · `OCP MXFP4` E8M0 MSE, Blackwell / Marlin / ROCm |
-| [**`IteraCompute/IteraCoder-0.8B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive) | `BF16` (`Qwen3.5-0.8B`) | **1.63 GiB** (`488` tensors) | **Edge**: `30.6% → 33.3%` (`+2.8 pp`), Python/SWE `+16.7 pp`, fast `<think>` `-32.8%`, `153` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-0.8B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive) | `BF16` (`Qwen3.5-0.8B`) | **1.63 GiB** (`488` tensors) | **Edge**: `30.6%` to `33.3%` (`+2.8 pp`), Python/SWE `+16.7 pp`, fast `<think>` `-32.8%`, `153` visual + `15` MTP intact |
 | [**`IteraCompute/IteraCoder-0.8B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **0.96 GiB** *(-40.9%)* | **20.476 dB** mean SQNR · Sub-1 GiB multimodal + MTP edge agent |
 | [**`IteraCompute/IteraCoder-0.8B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-0.8B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **0.95 GiB** *(-41.8%)* | **18.917 dB** mean SQNR · Sub-1 GiB `OCP MXFP4` E8M0 MSE |
-| [**`IteraCompute/IteraCoder-2B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive) | `BF16` (`Qwen3.5-2B`) | **4.24 GiB** (`632` tensors) | Experimental v1 `2B`: `</think>` closure `38.9% → 44.4%`, `91.7%` tool-use, `297` visual + `15` MTP intact |
+| [**`IteraCompute/IteraCoder-9B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-9B-Adaptive) | `BF16` (`Qwen3.5-9B`) | **17.98 GiB** (`775` tensors) | Experimental v1 `9B`: `100.0%` tool-use, `98.8%` ORPO pref acc, `333` visual + `15` MTP bit-exact (`9.91 GiB` L4 QLoRA) |
+| [**`IteraCompute/IteraCoder-9B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-9B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **8.73 GiB** *(-51.5%)* | **20.470 dB** mean SQNR · `5.11 GiB` protected BF16 Vision, DeltaNet Gates & MTP |
+| [**`IteraCompute/IteraCoder-9B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-9B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **8.53 GiB** *(-52.6%)* | **18.935 dB** mean SQNR · `OCP MXFP4` E8M0 MSE, Blackwell / Marlin / ROCm |
+| [**`IteraCompute/IteraCoder-2B-Adaptive`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive) | `BF16` (`Qwen3.5-2B`) | **4.24 GiB** (`632` tensors) | Experimental v2 `2B`: `91.7%` tool-use, `98.8%` ORPO pref acc, `297` visual + `15` MTP intact |
 | [**`IteraCompute/IteraCoder-2B-Adaptive-NVFP4`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive-NVFP4) | `NVFP4` (`group_size=16`) | **2.40 GiB** *(-43.4%)* | **20.490 dB** mean SQNR · `1.68 GiB` protected BF16 Vision & MTP |
 | [**`IteraCompute/IteraCoder-2B-Adaptive-MXFP4`**](https://huggingface.co/IteraCompute/IteraCoder-2B-Adaptive-MXFP4) | `MXFP4` (`group_size=32`) | **2.36 GiB** *(-44.3%)* | **18.875 dB** mean SQNR · `OCP MXFP4` E8M0 MSE |
 
@@ -60,15 +63,16 @@ All **10 public repositories** (`1` dataset + `3` parameter tiers × `BF16 / NVF
 
 ## Measured Before-vs-After Benchmark (`IteraCoder-36-Deterministic-Eval-v1`)
 
-All three parameter tiers were trained on a single Google Colab **Tesla T4 (`14.56 GiB` VRAM)** using our 256-token activation-checkpointed cross-entropy & SM75 FP16 Tensor Core path (`ORPO preference accuracy: 96.2%–98.8%`) and evaluated deterministically (`do_sample=False`, `max_new_tokens=512`, default `enable_thinking=True`) across 36 held-out tasks strictly disjoint from training data (`eval_comparison.json`):
+All parameter tiers were trained on single Google Colab GPUs (`Tesla T4` for `0.8B` & `4B` at `max_new_tokens=512`; `NVIDIA L4` for `2B v2` & `9B v1` QLoRA at `max_new_tokens=768`, with `ORPO preference accuracy: 96.2%–98.8%` and peak `9.91 GiB` VRAM on `9B` via chunked `lm_head` + decoupled ORPO) and evaluated deterministically across 36 held-out tasks strictly disjoint from training data (`eval_comparison.json`):
 
 ### Multi-Size Family Overview
 
-| Model Tier | Overall Pass@1 (Base → Tuned) | `fast`-Tier Acc | `</think>` Closure | Overall `<think>` Tokens | `fast` `<think>` Tokens | Latency Speedup |
+| Model Tier | Overall Pass@1 (Base vs Tuned) | Tool-Use Acc | `</think>` Closure | Overall `<think>` Delta | `fast` `<think>` Delta | Latency Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **`IteraCoder-4B-Adaptive`** *(Flagship)* | 41.7% → **52.8%** (**+11.1 pp**) | 57.1% → **85.7%** | 58.3% → **69.4%** | 347.5 → **293.3** (**-15.6%**) | 262.5 → **176.8** (**-32.6%**) | **1.12×** |
-| **`IteraCoder-0.8B-Adaptive`** *(Edge)* | 30.6% → **33.3%** (**+2.8 pp**) | 42.9% → **64.3%** | 33.3% → **61.1%** | 396.4 → **291.9** (**-26.4%**) | 327.0 → **219.7** (**-32.8%**) | **1.18×** |
-| **`IteraCoder-2B-Adaptive`** *(Exp. v1)* | 36.1% → 30.6% (-5.5 pp) | 57.1% → 42.9% | 38.9% → **44.4%** | 368.0 → 377.4 (+2.6%) | 289.5 → 325.9 (+12.6%) | 0.96× |
+| **`IteraCoder-4B-Adaptive`** *(Flagship, 512-cap)* | 41.7% vs **52.8%** (**+11.1 pp**) | **100.0%** | 58.3% vs **69.4%** | **-15.6%** | **-32.6%** | **1.12×** |
+| **`IteraCoder-0.8B-Adaptive`** *(Edge, 512-cap)* | 30.6% vs **33.3%** (**+2.8 pp**) | **91.7%** | 33.3% vs **61.1%** | **-26.4%** | **-32.8%** | **1.18×** |
+| **`IteraCoder-9B-Adaptive`** *(Exp. v1, 768-cap)* | 55.6% vs 47.2% (-8.3 pp) | **100.0%** | 72.2% vs 55.6% | +7.0% | +8.7% | 1.00× |
+| **`IteraCoder-2B-Adaptive`** *(Exp. v2, 768-cap)* | 44.4% vs 38.9% (-5.6 pp) | **91.7%** | 50.0% vs 50.0% | +0.1% | **-1.1%** | **1.01×** |
 
 ### Flagship `IteraCoder-4B-Adaptive` Category Breakdown
 
@@ -152,11 +156,11 @@ pytest -q
 
 ## 中文说明
 
-**`IteraCoder-Adaptive`（`0.8B / 2B / 4B`）** 是 [IteraCompute](https://iteracompute.com/) 开源的端到端大模型后训练与 4-bit 微缩量化家族项目，基于 [`Qwen/Qwen3.5`](https://huggingface.co/Qwen)（`0.8B / 2B / 4B`）训练并发布完整 **`10` 个公开 Hugging Face 仓库**：
+**`IteraCoder-Adaptive`（`0.8B / 2B / 4B / 9B`）** 是 [IteraCompute](https://iteracompute.com/) 开源的端到端大模型后训练与 4-bit 微缩量化家族项目，基于 [`Qwen/Qwen3.5`](https://huggingface.co/Qwen)（`0.8B / 2B / 4B / 9B`）训练并发布完整 **`13` 个公开 Hugging Face 仓库**：
 
-1. **自适应 `<think>` 门控（两阶段 `LoRA SFT + ORPO`）**：单卡 Tesla T4 完成两阶段训练（ORPO 偏好准确率 `96.2%–98.8%`）。在 36 题确定性评测（`max_new_tokens=512`）上，旗舰 **`IteraCoder-4B-Adaptive`** 总准确率由 `41.7%` 提升至 **`52.8%`（`+11.1 pp`）**，`fast` 层准确率由 `57.1%` 升至 **`85.7%`** 且 `<think>` Token 减少 **`32.6%`**，工具调用保持 **`100.0%`**；端侧 **`IteraCoder-0.8B-Adaptive`** 总准确率由 `30.6%` 升至 **`33.3%`（`+2.8 pp`）**、Python/SWE 提升 **`+16.7 pp`**、`fast` 思考 Token 减少 **`32.8%`** 并提速 **`1.18×`**；实验版 `2B`（Exp. v1）验证了 `</think>` 闭合率提升（`38.9% → 44.4%`）并如实公开完整对比数据。
-2. **分片级无损合并（100% 保留多模态视觉与 `mtp.*` 投机解码层）**：绕开常规 `transformers` 导出丢失未实例化 `mtp.*` 投机解码权重的缺陷，直接对原始 `safetensors` 分片执行 FP32 矩阵增量合并，逐比特保留全部 `model.visual.*` 视觉张量（`4B/2B` 为 `297` 个，`0.8B` 为 `153` 个）与全部 `15` 个 `mtp.*` 投机解码张量。
-3. **全套可复现开源资产**：已全部公开收录于 [IteraCoder Adaptive Release Family (0.8B / 2B / 4B)](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)，包含 [双阶段数据集](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)（`1,199` SFT + `505` ORPO）、三档尺寸的 `BF16`、`NVFP4` 与 `OCP MXFP4` 权重（端侧 `0.8B` 量化后仅 `0.95–0.96 GiB`）、36 题确定性评测套件以及单卡 Colab GPU 一键训练量化 Notebook。
+1. **自适应 `<think>` 门控（两阶段 `LoRA SFT + ORPO`）**：单卡即可完成训练（ORPO 偏好准确率 `96.2%–98.8%`；9B 采用轻量化 k-bit 准备 + 分片 `lm_head` 交叉熵 + 逐序列解耦 ORPO，单卡 L4 峰值显存仅 **`9.91 GiB`**）。在 36 题确定性评测上，旗舰 **`IteraCoder-4B-Adaptive`** 总准确率由 `41.7%` 提升至 **`52.8%`（`+11.1 pp`）**，`fast` 层准确率由 `57.1%` 升至 **`85.7%`** 且 `<think>` Token 减少 **`32.6%`**，工具调用保持 **`100.0%`**；端侧 **`IteraCoder-0.8B-Adaptive`** 总准确率由 `30.6%` 升至 **`33.3%`（`+2.8 pp`）**、Python/SWE 提升 **`+16.7 pp`**、`fast` 思考 Token 减少 **`32.8%`** 并提速 **`1.18×`**；实验版 `9B`（v1，`100.0%` 工具调用）与 `2B`（v2，`91.7%` 工具调用）同步公开完整对比数据与三格式权重。
+2. **分片级无损合并（100% 保留多模态视觉与 `mtp.*` 投机解码层）**：绕开常规 `transformers` 导出丢失未实例化 `mtp.*` 投机解码权重的缺陷，直接对原始 `safetensors` 分片执行 FP32 矩阵增量合并，逐比特保留全部 `model.visual.*` 视觉张量（`9B` 为 `333` 个，`4B/2B` 为 `297` 个，`0.8B` 为 `153` 个）与全部 `15` 个 `mtp.*` 投机解码张量。
+3. **全套可复现开源资产**：已全部公开收录于 [IteraCoder Adaptive Release Family](https://huggingface.co/collections/IteraCompute/iteracoder-adaptive-release-family-08b-2b-4b-6b18fca94c0b2c3f98c28deb)，包含 [双阶段数据集](https://huggingface.co/datasets/IteraCompute/IteraCoder-Adaptive-Agent-SFT-ORPO)（`1,199` SFT + `505` ORPO）、四档尺寸的 `BF16`、`NVFP4` 与 `OCP MXFP4` 权重（`9B` 量化后 `8.53–8.73 GiB`，端侧 `0.8B` 仅 `0.95–0.96 GiB`）、36 题确定性评测套件以及单卡 Colab GPU 一键训练量化 Notebook。
 
 ---
 
