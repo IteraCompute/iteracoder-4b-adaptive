@@ -144,6 +144,7 @@ def ensure_hf_token() -> str:
     os.environ["HF_TOKEN"] = token.strip()
     os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     return os.environ["HF_TOKEN"]
 
 
@@ -237,6 +238,8 @@ def run_iteracoder_train_wave(
     quant_repo_dir: Path,
     work_root: Path,
     token: str,
+    *,
+    resume: bool = False,
 ) -> list[dict[str, str]]:
     from huggingface_hub import HfApi, add_collection_item, snapshot_download
 
@@ -256,7 +259,7 @@ def run_iteracoder_train_wave(
         )
 
     run_dir = work_root / profile_key.replace("-", "_")
-    if run_dir.exists():
+    if run_dir.exists() and not resume:
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -267,81 +270,102 @@ def run_iteracoder_train_wave(
     eval_after_json = run_dir / "eval_after.json"
     eval_cmp_json = run_dir / "eval_comparison.json"
 
-    print(f"\n=== [{profile_key}] Downloading {cfg['base_model_id']} @ {cfg['base_model_revision'][:12]} ===")
-    snapshot_download(
-        repo_id=cfg["base_model_id"],
-        revision=cfg["base_model_revision"],
-        local_dir=str(base_dir),
-        token=token,
-    )
+    has_merged = (merged_dir / "merge_manifest.json").is_file()
+    has_base = (base_dir / "config.json").is_file() and any(base_dir.glob("*.safetensors"))
+    if resume and (has_base or has_merged):
+        print(f"\n=== [{profile_key}] [resume] Reusing existing local checkpoint files in {run_dir} ===")
+    else:
+        print(f"\n=== [{profile_key}] Downloading {cfg['base_model_id']} @ {cfg['base_model_revision'][:12]} ===")
+        snapshot_download(
+            repo_id=cfg["base_model_id"],
+            revision=cfg["base_model_revision"],
+            local_dir=str(base_dir),
+            token=token,
+        )
 
     eval_4bit_flag = str(cfg.get("load_in_4bit", "auto"))
 
-    subprocess.run(
-        [
-            sys.executable,
-            str(train_repo_dir / "scripts" / "eval_benchmark.py"),
-            "run",
-            "--model", str(base_dir),
-            "--output", str(eval_base_json),
-            "--max-new-tokens", "768",
-            "--label", f"{cfg['base_model_id'].split('/')[-1]}-Base",
-            "--load-in-4bit", eval_4bit_flag,
-        ],
-        check=True,
+    if resume and eval_base_json.is_file():
+        print(f"=== [{profile_key}] [resume] Reusing existing {eval_base_json} ===")
+    else:
+        subprocess.run(
+            [
+                sys.executable,
+                str(train_repo_dir / "scripts" / "eval_benchmark.py"),
+                "run",
+                "--model", str(base_dir),
+                "--output", str(eval_base_json),
+                "--max-new-tokens", "768",
+                "--label", f"{cfg['base_model_id'].split('/')[-1]}-Base",
+                "--load-in-4bit", eval_4bit_flag,
+            ],
+            check=True,
+        )
+
+    adapter_ready = (
+        (train_out / "lora_adapter" / "adapter_model.safetensors").is_file()
+        and (train_out / "training_metrics.json").is_file()
     )
-
-    train_cmd = [
-        sys.executable,
-        str(train_repo_dir / "scripts" / "train_sft_orpo.py"),
-        "--base-model", str(base_dir),
-        "--base-model-id", cfg["base_model_id"],
-        "--base-model-revision", cfg["base_model_revision"],
-        "--model-repo-id", cfg["bf16_repo"],
-        "--dataset-dir", str(dataset_dir),
-        "--output-dir", str(train_out),
-        "--lora-r", str(cfg["lora_r"]),
-        "--lora-alpha", str(cfg["lora_alpha"]),
-        "--max-train-minutes", str(cfg["max_train_minutes"]),
-        "--load-in-4bit", eval_4bit_flag,
-    ]
-    if "sft_lr" in cfg:
-        train_cmd.extend(["--sft-lr", str(cfg["sft_lr"])])
-    if "orpo_lr" in cfg:
-        train_cmd.extend(["--orpo-lr", str(cfg["orpo_lr"])])
-    if "orpo_beta" in cfg:
-        train_cmd.extend(["--orpo-beta", str(cfg["orpo_beta"])])
-
-    subprocess.run(train_cmd, check=True)
-
-    subprocess.run(
-        [
+    if resume and (adapter_ready or has_merged):
+        print(f"=== [{profile_key}] [resume] Reusing existing LoRA adapter in {train_out} ===")
+    else:
+        train_cmd = [
             sys.executable,
-            str(train_repo_dir / "scripts" / "merge_lora_preserve_vlm_mtp.py"),
-            "merge",
-            "--base-model-dir", str(base_dir),
-            "--adapter-dir", str(train_out / "lora_adapter"),
-            "--output-dir", str(merged_dir),
+            str(train_repo_dir / "scripts" / "train_sft_orpo.py"),
+            "--base-model", str(base_dir),
             "--base-model-id", cfg["base_model_id"],
             "--base-model-revision", cfg["base_model_revision"],
-        ],
-        check=True,
-    )
-    shutil.rmtree(base_dir, ignore_errors=True)
-
-    subprocess.run(
-        [
-            sys.executable,
-            str(train_repo_dir / "scripts" / "eval_benchmark.py"),
-            "run",
-            "--model", str(merged_dir),
-            "--output", str(eval_after_json),
-            "--max-new-tokens", "768",
-            "--label", cfg["bf16_repo"].split("/")[-1],
+            "--model-repo-id", cfg["bf16_repo"],
+            "--dataset-dir", str(dataset_dir),
+            "--output-dir", str(train_out),
+            "--lora-r", str(cfg["lora_r"]),
+            "--lora-alpha", str(cfg["lora_alpha"]),
+            "--max-train-minutes", str(cfg["max_train_minutes"]),
             "--load-in-4bit", eval_4bit_flag,
-        ],
-        check=True,
-    )
+        ]
+        if "sft_lr" in cfg:
+            train_cmd.extend(["--sft-lr", str(cfg["sft_lr"])])
+        if "orpo_lr" in cfg:
+            train_cmd.extend(["--orpo-lr", str(cfg["orpo_lr"])])
+        if "orpo_beta" in cfg:
+            train_cmd.extend(["--orpo-beta", str(cfg["orpo_beta"])])
+
+        subprocess.run(train_cmd, check=True)
+
+    if resume and has_merged:
+        print(f"=== [{profile_key}] [resume] Reusing existing merged BF16 checkpoint in {merged_dir} ===")
+    else:
+        subprocess.run(
+            [
+                sys.executable,
+                str(train_repo_dir / "scripts" / "merge_lora_preserve_vlm_mtp.py"),
+                "merge",
+                "--base-model-dir", str(base_dir),
+                "--adapter-dir", str(train_out / "lora_adapter"),
+                "--output-dir", str(merged_dir),
+                "--base-model-id", cfg["base_model_id"],
+                "--base-model-revision", cfg["base_model_revision"],
+            ],
+            check=True,
+        )
+        shutil.rmtree(base_dir, ignore_errors=True)
+
+    if resume and eval_after_json.is_file():
+        print(f"=== [{profile_key}] [resume] Reusing existing {eval_after_json} ===")
+    else:
+        subprocess.run(
+            [
+                sys.executable,
+                str(train_repo_dir / "scripts" / "eval_benchmark.py"),
+                "run",
+                "--model", str(merged_dir),
+                "--output", str(eval_after_json),
+                "--max-new-tokens", "768",
+                "--label", cfg["bf16_repo"].split("/")[-1],
+                "--load-in-4bit", eval_4bit_flag,
+            ],
+            check=True,
+        )
 
     subprocess.run(
         [
@@ -499,6 +523,7 @@ def main() -> None:
     parser.add_argument("--train-repo-dir", type=Path, default=Path("/content/iteracoder-4b-adaptive"))
     parser.add_argument("--quant-repo-dir", type=Path, default=Path("/content/qwen4-35b-a3b-quant"))
     parser.add_argument("--work-root", type=Path, default=Path("/content/work"))
+    parser.add_argument("--resume", action="store_true", help="Reuse completed base_model, eval, adapter, or merge artifacts.")
     args = parser.parse_args()
 
     token = ensure_hf_token()
@@ -510,13 +535,13 @@ def main() -> None:
     if args.wave == "wave3":
         results.extend(run_blue_ocean_quant_wave(args.quant_repo_dir, args.work_root, token, WAVE3_QUANT_TARGETS))
     if args.wave in ("train-0.8b", "all"):
-        results.extend(run_iteracoder_train_wave("train-0.8b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+        results.extend(run_iteracoder_train_wave("train-0.8b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token, resume=args.resume))
     if args.wave in ("train-2b", "all"):
-        results.extend(run_iteracoder_train_wave("train-2b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+        results.extend(run_iteracoder_train_wave("train-2b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token, resume=args.resume))
     if args.wave in ("train-2b-v2", "train-9b-and-2b-v2"):
-        results.extend(run_iteracoder_train_wave("train-2b-v2", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+        results.extend(run_iteracoder_train_wave("train-2b-v2", args.train_repo_dir, args.quant_repo_dir, args.work_root, token, resume=args.resume))
     if args.wave in ("train-9b", "train-9b-and-2b-v2"):
-        results.extend(run_iteracoder_train_wave("train-9b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token))
+        results.extend(run_iteracoder_train_wave("train-9b", args.train_repo_dir, args.quant_repo_dir, args.work_root, token, resume=args.resume))
 
     print("\n=== ALL REQUESTED WAVES COMPLETED ===")
     print(json.dumps({"wave": args.wave, "published_count": len(results), "published": results}, indent=2))

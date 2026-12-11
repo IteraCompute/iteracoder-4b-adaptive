@@ -414,3 +414,67 @@ def test_9b_and_2b_v2_profiles_4bit_policy_and_colab_notebook(tmp_path: Path) ->
         ast.parse(src, filename=f"nb02_cell_{idx}.py")
 
 
+def test_chunked_lm_head_nll_and_decoupled_orpo_match_reference() -> None:
+    from train_sft_orpo import compute_chunked_lm_head_nll, compute_orpo_loss_from_nlls
+
+    torch.manual_seed(7)
+    lm_head = torch.nn.Linear(32, 64, bias=False)
+    for p in lm_head.parameters():
+        p.requires_grad_(False)
+
+    h_ref = torch.randn(2, 17, 32, requires_grad=True)
+    h_chk = h_ref.detach().clone().requires_grad_(True)
+    labels = torch.randint(0, 64, (2, 17))
+    labels[:, :5] = -100
+
+    logits_ref = lm_head(h_ref)
+    loss_ref = torch.nn.functional.cross_entropy(
+        logits_ref[:, :-1, :].reshape(-1, 64),
+        labels[:, 1:].reshape(-1),
+        ignore_index=-100,
+    )
+    loss_ref.backward()
+
+    _, nll_sum, tok_cnt = compute_chunked_lm_head_nll(h_chk, lm_head, labels, time_chunk=5)
+    loss_chk = nll_sum.sum() / tok_cnt.sum()
+    loss_chk.backward()
+
+    assert torch.allclose(loss_ref, loss_chk, atol=1e-5)
+    assert torch.allclose(h_ref.grad, h_chk.grad, atol=1e-5)
+
+    # Verify decoupled sequential ORPO backward matches joint ORPO gradients bit-accurately
+    w_joint = torch.nn.Linear(16, 16, bias=False)
+    w_dec = torch.nn.Linear(16, 16, bias=False)
+    w_dec.load_state_dict(w_joint.state_dict())
+
+    xc = torch.randn(2, 10, 16)
+    xr = torch.randn(2, 12, 16)
+    head = torch.nn.Linear(16, 32, bias=False)
+    for p in head.parameters():
+        p.requires_grad_(False)
+    lc = torch.randint(0, 32, (2, 10))
+    lr = torch.randint(0, 32, (2, 12))
+
+    # Joint ORPO
+    c_nll_j, _, _ = compute_chunked_lm_head_nll(w_joint(xc), head, lc, time_chunk=4)
+    r_nll_j, _, _ = compute_chunked_lm_head_nll(w_joint(xr), head, lr, time_chunk=4)
+    loss_j, _, _ = compute_orpo_loss_from_nlls(c_nll_j, r_nll_j, beta=0.20)
+    (loss_j / 4.0).backward()
+
+    # Decoupled sequential ORPO
+    with torch.no_grad():
+        r_det, _, _ = compute_chunked_lm_head_nll(w_dec(xr), head, lr, time_chunk=4)
+    c_nll_d, _, _ = compute_chunked_lm_head_nll(w_dec(xc), head, lc, time_chunk=4)
+    c_leaf = c_nll_d.detach().float().requires_grad_(True)
+    r_leaf = r_det.detach().float().requires_grad_(True)
+    loss_d, _, _ = compute_orpo_loss_from_nlls(c_leaf, r_leaf, beta=0.20)
+    dL_dc, dL_dr = torch.autograd.grad(loss_d / 4.0, (c_leaf, r_leaf))
+    (c_nll_d.float() * dL_dc).sum().backward()
+    r_nll_d, _, _ = compute_chunked_lm_head_nll(w_dec(xr), head, lr, time_chunk=4)
+    (r_nll_d.float() * dL_dr).sum().backward()
+
+    assert torch.allclose(loss_j, loss_d, atol=1e-6)
+    assert torch.allclose(w_joint.weight.grad, w_dec.weight.grad, atol=1e-5)
+
+
+

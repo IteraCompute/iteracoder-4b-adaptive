@@ -17,11 +17,15 @@ import argparse
 import gc
 import json
 import math
+import os
 import random
 import time
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import torch
 import torch.nn.functional as F
@@ -48,6 +52,78 @@ def _chunk_nll_step(chunk_logits_bf16: torch.Tensor, chunk_labels: torch.Tensor)
         reduction="none",
     ).view(bsz, width)
     return flat_loss.sum(dim=1)
+
+
+def _chunk_lm_head_nll_step(
+    chunk_hidden: torch.Tensor,
+    chunk_labels: torch.Tensor,
+    lm_head: torch.nn.Module,
+) -> torch.Tensor:
+    chunk_logits = lm_head(chunk_hidden)
+    bsz, width, vocab_size = chunk_logits.shape
+    flat_loss = F.cross_entropy(
+        chunk_logits.float().view(-1, vocab_size),
+        chunk_labels.view(-1),
+        ignore_index=-100,
+        reduction="none",
+    ).view(bsz, width)
+    return flat_loss.sum(dim=1)
+
+
+def compute_chunked_lm_head_nll(
+    hidden_states: torch.Tensor,
+    lm_head: torch.nn.Module,
+    labels: torch.Tensor,
+    *,
+    time_chunk: int = 256,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Project hidden states through `lm_head` in `time_chunk` slices so full `[B, T, V]` logits never materialize."""
+    shift_hidden = hidden_states[:, :-1, :]
+    shift_labels = labels[:, 1:]
+    bsz, seq_len_m1, _ = shift_hidden.shape
+
+    nll_sum = torch.zeros(bsz, dtype=torch.float32, device=hidden_states.device)
+    tok_count = torch.zeros(bsz, dtype=torch.float32, device=hidden_states.device)
+    step_fn = partial(_chunk_lm_head_nll_step, lm_head=lm_head)
+
+    for t0 in range(0, seq_len_m1, time_chunk):
+        t1 = min(seq_len_m1, t0 + time_chunk)
+        sub_hidden = shift_hidden[:, t0:t1, :].contiguous()
+        sub_labels = shift_labels[:, t0:t1].contiguous()
+        if sub_hidden.requires_grad:
+            step_nll = activation_checkpoint(
+                step_fn,
+                sub_hidden,
+                sub_labels,
+                use_reentrant=False,
+            )
+        else:
+            step_nll = step_fn(sub_hidden, sub_labels)
+        nll_sum = nll_sum + step_nll
+        tok_count = tok_count + (sub_labels != -100).float().sum(dim=1)
+
+    mean_nll = nll_sum / tok_count.clamp(min=1.0)
+    return mean_nll, nll_sum, tok_count
+
+
+def forward_chunked_sequence_nll(
+    model_or_peft: Any,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    labels: torch.Tensor,
+    *,
+    time_chunk: int = 256,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Run causal forward and compute chunked NLL without materializing full `[B, T, vocab_size]` logits."""
+    base_model = model_or_peft.get_base_model() if hasattr(model_or_peft, "get_base_model") else model_or_peft
+    backbone = getattr(base_model, "model", None)
+    lm_head = getattr(base_model, "lm_head", None)
+    if backbone is not None and lm_head is not None:
+        out = backbone(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+        hidden = out.last_hidden_state if hasattr(out, "last_hidden_state") else out[0]
+        return compute_chunked_lm_head_nll(hidden, lm_head, labels, time_chunk=time_chunk)
+    out = model_or_peft(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+    return compute_chunked_sequence_nll(out.logits, labels, time_chunk=time_chunk)
 
 
 def compute_chunked_sequence_nll(
@@ -424,23 +500,20 @@ def main() -> None:
     hw["compute_dtype"] = str(amp_dtype)
 
     if use_4bit:
-        from peft import prepare_model_for_kbit_training
+        # Lightweight k-bit prep: freeze base weights and avoid peft's `prepare_model_for_kbit_training`,
+        # which upcasts frozen 248K-vocab `embed_tokens` + `lm_head` to FP32 (+3.8 GiB VRAM on 9B)
+        # and casts every full-sequence logits tensor to FP32.
+        for param in model.parameters():
+            param.requires_grad = False
+            if amp_dtype == torch.float16 and param.ndim == 1 and param.dtype in (torch.float16, torch.bfloat16):
+                param.data = param.data.to(torch.float32)
 
-        try:
-            model = prepare_model_for_kbit_training(
-                model,
-                use_gradient_checkpointing=True,
-                gradient_checkpointing_kwargs={"use_reentrant": False},
-            )
-        except TypeError:
-            model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
-    else:
-        try:
-            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-        except TypeError:
-            model.gradient_checkpointing_enable()
-        if hasattr(model, "enable_input_require_grads"):
-            model.enable_input_require_grads()
+    try:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    except TypeError:
+        model.gradient_checkpointing_enable()
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
 
     lora_cfg = LoraConfig(
         r=args.lora_r,
@@ -512,8 +585,9 @@ def main() -> None:
         for b_idx, batch_items in enumerate(batches):
             input_ids, attention_mask, labels = collate_causal_batch(batch_items, pad_token_id, device)
             with torch.amp.autocast("cuda", dtype=amp_dtype):
-                outputs = peft_model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
-                _, nll_sum, tok_cnt = compute_chunked_sequence_nll(outputs.logits, labels)
+                _, nll_sum, tok_cnt = forward_chunked_sequence_nll(
+                    peft_model, input_ids, attention_mask, labels
+                )
                 total_tok = tok_cnt.sum().clamp(min=1.0)
                 batch_loss = nll_sum.sum() / total_tok
                 scaled_loss = batch_loss / sft_accum
@@ -612,21 +686,33 @@ def main() -> None:
             c_ids, c_mask, c_lbl = collate_causal_batch([p["chosen"] for p in batch_pairs], pad_token_id, device)
             r_ids, r_mask, r_lbl = collate_causal_batch([p["rejected"] for p in batch_pairs], pad_token_id, device)
 
+            # Decoupled sequential ORPO backward: never hold chosen + rejected autograd graphs simultaneously.
+            rng_cuda_r = torch.cuda.get_rng_state(device)
+            rng_cpu_r = torch.get_rng_state()
+            with torch.no_grad(), torch.amp.autocast("cuda", dtype=amp_dtype):
+                r_mean_nll_det, _, _ = forward_chunked_sequence_nll(peft_model, r_ids, r_mask, r_lbl)
+            r_val = r_mean_nll_det.detach()
+
             with torch.amp.autocast("cuda", dtype=amp_dtype):
-                c_out = peft_model(input_ids=c_ids, attention_mask=c_mask, use_cache=False)
-                c_mean_nll, _, c_tok = compute_chunked_sequence_nll(c_out.logits, c_lbl)
-                del c_out
+                c_mean_nll, _, c_tok = forward_chunked_sequence_nll(peft_model, c_ids, c_mask, c_lbl)
 
-                r_out = peft_model(input_ids=r_ids, attention_mask=r_mask, use_cache=False)
-                r_mean_nll, _, r_tok = compute_chunked_sequence_nll(r_out.logits, r_lbl)
-                del r_out
+            c_leaf = c_mean_nll.detach().float().requires_grad_(True)
+            r_leaf = r_val.float().requires_grad_(True)
+            pair_loss, log_or, pref_acc = compute_orpo_loss_from_nlls(
+                c_leaf, r_leaf, beta=args.orpo_beta
+            )
+            dL_dc, dL_dr = torch.autograd.grad(pair_loss / orpo_accum, (c_leaf, r_leaf))
 
-                pair_loss, log_or, pref_acc = compute_orpo_loss_from_nlls(
-                    c_mean_nll, r_mean_nll, beta=args.orpo_beta
-                )
-                scaled_loss = pair_loss / orpo_accum
+            orpo_scaler.scale((c_mean_nll.float() * dL_dc).sum()).backward()
+            del c_mean_nll
 
-            orpo_scaler.scale(scaled_loss).backward()
+            torch.cuda.set_rng_state(rng_cuda_r, device)
+            torch.set_rng_state(rng_cpu_r)
+            with torch.amp.autocast("cuda", dtype=amp_dtype):
+                r_mean_nll, _, r_tok = forward_chunked_sequence_nll(peft_model, r_ids, r_mask, r_lbl)
+            orpo_scaler.scale((r_mean_nll.float() * dL_dr).sum()).backward()
+            del r_mean_nll
+
             run_loss += float(pair_loss.detach().item())
             run_margin += float(log_or.mean().item())
             run_acc += float(pref_acc.item())
