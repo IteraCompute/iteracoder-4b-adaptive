@@ -396,6 +396,62 @@ def run_iteracoder_train_wave(
         check=True,
     )
 
+    # Auto-render training effect chart & branded cover from real eval_comparison.json before upload
+    visuals_script = quant_repo_dir / "scripts" / "render_hf_visuals.py"
+    if visuals_script.is_file() and eval_cmp_json.is_file():
+        merged_assets = merged_dir / "assets"
+        merged_assets.mkdir(parents=True, exist_ok=True)
+        model_short_tmp = cfg["bf16_repo"].split("/")[-1]
+        ev_tmp = json.loads(eval_cmp_json.read_text(encoding="utf-8"))
+        cmp_tmp = ev_tmp.get("comparison_summary", {})
+        after_tmp = ev_tmp.get("finetuned_model", {})
+        d_pp = float(cmp_tmp.get("overall_accuracy_delta_pp", 0.0))
+        f_red = float(cmp_tmp.get("fast_tier_think_token_reduction_pct", 0.0))
+        subprocess.run(
+            [
+                sys.executable,
+                str(visuals_script),
+                "eval-chart",
+                "--title", model_short_tmp,
+                "--eval-json", str(eval_cmp_json),
+                "--output", str(merged_assets / "iteracompute-eval-chart.png"),
+            ],
+            check=False,
+        )
+        subprocess.run(
+            [
+                sys.executable,
+                str(visuals_script),
+                "cover",
+                "--title", model_short_tmp,
+                "--format-tag", "BF16 · ADAPTIVE FINE-TUNE",
+                "--subtitle", f"Adaptive-Thinking SWE & Tool-Use Qwen3.5 ({cfg['base_model_id']})",
+                "--kpi", f"PASS@1={after_tmp.get('overall_accuracy_pct', 0.0):.1f}%",
+                "--kpi", f"DELTA={'+' if d_pp >= 0 else ''}{d_pp:.1f} pp",
+                "--kpi", f"FAST THINK={'-' if f_red >= 0 else '+'}{abs(f_red):.1f}%",
+                "--art", str(quant_repo_dir / "assets" / "hf_art" / "iteracoder.jpg"),
+                "--output", str(merged_assets / "iteracompute-cover.png"),
+            ],
+            check=False,
+        )
+        # Keep SHA256SUMS synchronized with newly added assets
+        sha_file = merged_dir / "SHA256SUMS"
+        if sha_file.is_file():
+            import hashlib as _hl
+
+            existing = {}
+            for ln in sha_file.read_text(encoding="utf-8").splitlines():
+                if "  " in ln:
+                    h, rel = ln.split("  ", 1)
+                    existing[rel.strip()] = h.strip()
+            for png in sorted(merged_assets.glob("iteracompute-*.png")):
+                rel = f"assets/{png.name}"
+                existing[rel] = _hl.sha256(png.read_bytes()).hexdigest()
+            sha_file.write_text(
+                "\n".join(f"{existing[k]}  {k}" for k in sorted(existing)) + "\n",
+                encoding="utf-8",
+            )
+
     api.create_repo(repo_id=cfg["bf16_repo"], repo_type="model", private=False, exist_ok=True)
     api.upload_folder(
         repo_id=cfg["bf16_repo"],
@@ -477,6 +533,12 @@ def run_iteracoder_train_wave(
 
         if "{{" in (q_out / "README.md").read_text(encoding="utf-8"):
             raise RuntimeError(f"Unresolved placeholder in {target_repo} README.md")
+
+        # Carry over the parent model's training eval chart alongside the quantization chart before SHA256SUMS
+        parent_eval_chart = merged_dir / "assets" / "iteracompute-eval-chart.png"
+        if parent_eval_chart.is_file():
+            (q_out / "assets").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(parent_eval_chart, q_out / "assets" / "iteracompute-eval-chart.png")
 
         subprocess.run(
             [
